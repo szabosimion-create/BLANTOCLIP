@@ -27,53 +27,95 @@ void ClipperLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int 
     const auto c = b.getCentre();
     const float angle = startAngle + pos * (endAngle - startAngle);
 
-    // ---- scale: small dots
-    const int numDots = isKnee ? 3 : 11;
-    for (int i = 0; i < numDots; ++i)
+    // ---- scale: thin tick lines
+    const int numTicks = isKnee ? 3 : 13;
+    for (int i = 0; i < numTicks; ++i)
     {
-        const float a = startAngle + (float) i * (endAngle - startAngle) / (float) (numDots - 1);
-        const bool end = (i == 0 || i == numDots - 1);
-        const float dr = (isKnee || end) ? 1.9f : 1.3f;
-        const auto p = polar (c, a, R * 0.90f);
-        g.setColour (inkColour.withAlpha (end || isKnee ? 0.95f : 0.65f));
-        g.fillEllipse (p.x - dr, p.y - dr, dr * 2.0f, dr * 2.0f);
+        const float a = startAngle + (float) i * (endAngle - startAngle) / (float) (numTicks - 1);
+        const bool major = isKnee || i == 0 || i == numTicks - 1 || i == (numTicks - 1) / 2;
+        g.setColour (inkColour.withAlpha (major ? 0.95f : 0.7f));
+        g.drawLine (juce::Line<float> (polar (c, a, R * (major ? 0.82f : 0.85f)),
+                                       polar (c, a, R * 0.96f)),
+                    major ? 1.8f : 1.2f);
     }
 
-    const float kr = R * 0.68f;   // knob radius
+    const float kr = R * 0.70f;    // black skirt radius
+    const float cr = kr * 0.60f;   // spun-metal cap radius
 
-    // ---- soft shadow
+    // ---- shadow
     for (int i = 0; i < 5; ++i)
     {
         const float grow = (float) i * 1.6f;
-        g.setColour (juce::Colours::black.withAlpha (0.07f));
+        g.setColour (juce::Colours::black.withAlpha (0.08f));
         g.fillEllipse (c.x - kr - grow, c.y - kr - grow + 3.5f, (kr + grow) * 2.0f, (kr + grow) * 2.0f);
     }
 
-    // ---- matte black body
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a3a3d), c.x - kr * 0.5f, c.y - kr * 0.7f,
-                                             juce::Colour (0xff0e0e0f), c.x + kr * 0.8f, c.y + kr, true));
+    // ---- black skirt with bevelled edge
+    g.setColour (juce::Colour (0xff060607));
     g.fillEllipse (c.x - kr, c.y - kr, kr * 2.0f, kr * 2.0f);
 
-    // thin edge highlight
-    g.setColour (juce::Colours::white.withAlpha (0.14f));
-    g.drawEllipse (c.x - kr + 0.5f, c.y - kr + 0.5f, kr * 2.0f - 1.0f, kr * 2.0f - 1.0f, 1.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3f3f42), c.x - kr * 0.7f, c.y - kr * 0.8f,
+                                             juce::Colour (0xff0a0a0b), c.x + kr * 0.7f, c.y + kr * 0.8f, false));
+    g.drawEllipse (c.x - kr + 0.8f, c.y - kr + 0.8f, kr * 2.0f - 1.6f, kr * 2.0f - 1.6f, 1.6f);
 
-    // flat top face
-    const float tr = kr * 0.84f;
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff2c2c2f), c.x, c.y - tr,
-                                             juce::Colour (0xff18181a), c.x, c.y + tr, false));
-    g.fillEllipse (c.x - tr, c.y - tr, tr * 2.0f, tr * 2.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.6f));
-    g.drawEllipse (c.x - tr, c.y - tr, tr * 2.0f, tr * 2.0f, 1.0f);
+    // stepped shoulder
+    const float sh = kr * 0.88f;
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1d1d1f), c.x, c.y - sh,
+                                             juce::Colour (0xff0b0b0c), c.x, c.y + sh, false));
+    g.fillEllipse (c.x - sh, c.y - sh, sh * 2.0f, sh * 2.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.10f));
+    g.drawEllipse (c.x - sh, c.y - sh, sh * 2.0f, sh * 2.0f, 0.9f);
 
-    // ---- indicator line
-    juce::Path ind;
-    ind.startNewSubPath (polar (c, angle, tr * 0.34f));
-    ind.lineTo (polar (c, angle, tr * 0.90f));
-    g.setColour (juce::Colour (0xfff4f1ea));
-    g.strokePath (ind, juce::PathStrokeType (isKnee ? 2.2f : 2.8f,
-                                             juce::PathStrokeType::curved,
-                                             juce::PathStrokeType::rounded));
+    // dark recess around the cap
+    const float rr = cr * 1.16f;
+    g.setColour (juce::Colour (0xff040405));
+    g.fillEllipse (c.x - rr, c.y - rr, rr * 2.0f, rr * 2.0f);
+
+    // ---- spun aluminium cap (four-lobe highlight, like turned metal)
+    {
+        juce::Path clip;
+        clip.addEllipse (c.x - cr, c.y - cr, cr * 2.0f, cr * 2.0f);
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (clip);
+
+        const int segs = 144;
+        const float step = juce::MathConstants<float>::twoPi / (float) segs;
+        for (int i = 0; i < segs; ++i)
+        {
+            const float a0 = (float) i * step;
+            const float a1 = a0 + step * 1.15f;
+            const float a  = a0 + step * 0.5f;
+            float v = 0.52f + 0.30f * std::cos (2.0f * (a - 0.55f)) + 0.10f * std::cos (4.0f * (a - 0.2f));
+            v = juce::jlimit (0.18f, 0.97f, v);
+            g.setColour (juce::Colour::fromFloatRGBA (v, v, v * 1.01f, 1.0f));
+            juce::Path wedge;
+            wedge.addPieSegment (c.x - cr, c.y - cr, cr * 2.0f, cr * 2.0f, a0, a1, 0.0f);
+            g.fillPath (wedge);
+        }
+
+        // fine turned-metal rings
+        for (int i = 1; i <= 9; ++i)
+        {
+            const float r2 = cr * (float) i / 9.5f;
+            g.setColour ((i % 2 ? juce::Colours::white : juce::Colours::black).withAlpha (0.05f));
+            g.drawEllipse (c.x - r2, c.y - r2, r2 * 2.0f, r2 * 2.0f, 0.8f);
+        }
+    }
+    g.setColour (juce::Colours::black.withAlpha (0.7f));
+    g.drawEllipse (c.x - cr, c.y - cr, cr * 2.0f, cr * 2.0f, 1.2f);
+    g.setColour (juce::Colours::white.withAlpha (0.35f));
+    g.drawEllipse (c.x - cr + 1.0f, c.y - cr + 1.0f, cr * 2.0f - 2.0f, cr * 2.0f - 2.0f, 0.7f);
+
+    // ---- white indicator on the skirt (runs from the cap out to the edge)
+    {
+        const float inner = rr + 0.5f;
+        const float outer = kr * 0.97f;
+        const float width = isKnee ? 2.6f : 3.4f;
+        juce::Path bar;
+        bar.addRectangle (-width * 0.5f, -outer, width, outer - inner);
+        g.setColour (juce::Colour (0xfff6f4ee));
+        g.fillPath (bar, juce::AffineTransform::rotation (angle).translated (c.x, c.y));
+    }
 }
 
 //==============================================================================
