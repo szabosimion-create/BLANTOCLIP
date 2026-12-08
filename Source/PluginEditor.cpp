@@ -106,7 +106,7 @@ ClipperEditor::ClipperEditor (ClipperProcessor& p)
     kneeKnob.setRotaryParameters (kKneeStart, kKneeEnd, true);
     kneeKnob.getProperties().set ("knee", true);
 
-    setSize (640, 240);
+    setSize (720, 170);
 }
 
 ClipperEditor::~ClipperEditor()
@@ -130,47 +130,65 @@ void ClipperEditor::paint (juce::Graphics& g)
 {
     const float W = (float) getWidth();
     const float H = (float) getHeight();
+    const float plateTop = 20.0f, plateBottom = H - 20.0f;
+    const auto plate = juce::Rectangle<float> (0.0f, plateTop, W, plateBottom - plateTop);
 
-    // ---- panel
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xfff39c42), 0.0f, 0.0f,
-                                             juce::Colour (0xffd8691a), 0.0f, H, false));
+    // ---- dark surround with warm glow
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0d0705), 0.0f, 0.0f,
+                                             juce::Colour (0xff2a1409), 0.0f, H, false));
+    g.fillAll();
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffe07a2a).withAlpha (0.28f), W * 0.5f, H * 0.5f,
+                                             juce::Colours::transparentBlack, W * 0.5f - 360.0f, H * 0.5f, true));
     g.fillAll();
 
-    for (int yy = 0; yy < getHeight(); yy += 2)
+    // ---- plate shadow
+    for (int i = 0; i < 5; ++i)
     {
-        g.setColour ((yy % 4 == 0 ? juce::Colours::white : juce::Colours::black).withAlpha (0.03f));
-        g.drawHorizontalLine (yy, 0.0f, W);
+        g.setColour (juce::Colours::black.withAlpha (0.10f));
+        g.fillRect (plate.expanded (0.0f, (float) i * 1.5f).translated (0.0f, 3.0f));
     }
 
-    g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.22f), 0.0f, 8.0f,
-                                             juce::Colours::transparentBlack, 0.0f, 56.0f, false));
-    g.fillRect (0.0f, 8.0f, W, 48.0f);
-    g.setGradientFill (juce::ColourGradient (juce::Colours::transparentBlack, 0.0f, H - 64.0f,
-                                             juce::Colours::black.withAlpha (0.20f), 0.0f, H - 8.0f, false));
-    g.fillRect (0.0f, H - 64.0f, W, 56.0f);
-
-    g.setColour (juce::Colour (0xff0f0f10));
-    g.fillRect (0.0f, 0.0f, W, 8.0f);
-    g.fillRect (0.0f, H - 8.0f, W, 8.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.28f));
-    g.drawHorizontalLine (8, 0.0f, W);
-
-    // ---- screws
-    auto screw = [&] (float cx, float cy)
+    // ---- copper-orange faceplate
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffe28a3a), 0.0f, plateTop,
+                                             juce::Colour (0xffb9561a), 0.0f, plateBottom, false));
+    g.fillRect (plate);
+    for (float yy = plateTop; yy < plateBottom; yy += 2.0f)
     {
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffd0d0d0), cx - 2.0f, cy - 3.0f,
-                                                 juce::Colour (0xff6e6e70), cx + 4.0f, cy + 5.0f, true));
-        g.fillEllipse (cx - 6.0f, cy - 6.0f, 12.0f, 12.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.55f));
-        g.drawEllipse (cx - 6.0f, cy - 6.0f, 12.0f, 12.0f, 1.0f);
-        g.drawLine (cx - 3.6f, cy - 1.8f, cx + 3.6f, cy + 1.8f, 1.7f);
+        g.setColour ((((int) yy % 4 == 0) ? juce::Colours::white : juce::Colours::black).withAlpha (0.028f));
+        g.drawHorizontalLine ((int) yy, 0.0f, W);
+    }
+    g.setColour (juce::Colours::white.withAlpha (0.40f));
+    g.drawHorizontalLine ((int) plateTop, 0.0f, W);
+    g.setColour (juce::Colours::black.withAlpha (0.45f));
+    g.drawHorizontalLine ((int) plateBottom - 1, 0.0f, W);
+
+    // ---- rack ears
+    const float earW = 34.0f;
+    g.setColour (juce::Colours::black.withAlpha (0.30f));
+    g.fillRect (earW, plateTop, 1.0f, plate.getHeight());
+    g.fillRect (W - earW, plateTop, 1.0f, plate.getHeight());
+    g.setColour (juce::Colours::white.withAlpha (0.18f));
+    g.fillRect (earW + 1.0f, plateTop, 1.0f, plate.getHeight());
+    g.fillRect (W - earW + 1.0f, plateTop, 1.0f, plate.getHeight());
+
+    auto slot = [&] (float cx, float cy)
+    {
+        juce::Rectangle<float> r (14.0f, 8.0f);
+        r = r.withCentre ({ cx, cy });
+        g.setColour (juce::Colour (0xff0d0705));
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.25f));
+        g.drawRoundedRectangle (r.expanded (0.5f), 4.0f, 0.8f);
     };
-    screw (20.0f, 28.0f);      screw (W - 20.0f, 28.0f);
-    screw (20.0f, H - 28.0f);  screw (W - 20.0f, H - 28.0f);
+    for (float cx : { earW * 0.5f, W - earW * 0.5f })
+    {
+        slot (cx, plateTop + 22.0f);
+        slot (cx, plateBottom - 22.0f);
+    }
 
     // ---- scale numbers
     g.setColour (inkColour.withAlpha (0.9f));
-    g.setFont (juce::FontOptions (10.5f).withStyle ("Bold"));
+    g.setFont (juce::FontOptions (8.5f).withStyle ("Bold"));
 
     const char* gainNums[5] = { "0", "6", "12", "18", "24" };
     const char* ceilNums[5] = { "-12", "-9", "-6", "-3", "0" };
@@ -180,50 +198,46 @@ void ClipperEditor::paint (juce::Graphics& g)
     for (int k = 0; k < 5; ++k)
     {
         const float a = kKnobStart + (float) k * 0.25f * (kKnobEnd - kKnobStart);
-        label (g, gainNums[k], polar (gc, a, kr * 1.08f), 30.0f, 12.0f);
-        label (g, ceilNums[k], polar (cc, a, kr * 1.08f), 30.0f, 12.0f);
+        label (g, gainNums[k], polar (gc, a, kr * 1.10f), 26.0f, 10.0f);
+        label (g, ceilNums[k], polar (cc, a, kr * 1.10f), 26.0f, 10.0f);
     }
 
     // ---- knee labels
     const auto kc = kneeArea.toFloat().getCentre();
     const float kneeR = (float) kneeArea.getWidth() * 0.5f;
     const char* kneeNames[3] = { "SOFT", "MID", "HARD" };
+    g.setFont (juce::FontOptions (8.0f).withStyle ("Bold"));
     for (int k = 0; k < 3; ++k)
     {
         const float a = kKneeStart + (float) k * 0.5f * (kKneeEnd - kKneeStart);
-        label (g, kneeNames[k], polar (kc, a, kneeR * 1.32f), 40.0f, 12.0f);
+        label (g, kneeNames[k], polar (kc, a, kneeR * 1.38f), 32.0f, 10.0f);
     }
 
     // ---- control names
-    g.setFont (juce::FontOptions (14.0f).withStyle ("Bold"));
-    label (g, "GAIN",    { gc.x, gc.y + kr + 12.0f }, 90.0f, 18.0f);
-    label (g, "CEILING", { cc.x, cc.y + kr + 12.0f }, 90.0f, 18.0f);
-    label (g, "KNEE",    { kc.x, kc.y + kneeR + 22.0f }, 90.0f, 18.0f);
+    g.setFont (juce::FontOptions (9.5f).withStyle ("Bold"));
+    label (g, "GAIN",    { gc.x, gc.y + kr + 9.0f }, 70.0f, 12.0f);
+    label (g, "CEILING", { cc.x, cc.y + kr + 9.0f }, 70.0f, 12.0f);
+    label (g, "KNEE",    { kc.x, kc.y + kneeR + 16.0f }, 70.0f, 12.0f);
 
     // ---- centre branding
-    const float cx = 400.0f;
-    g.setColour (inkColour.withAlpha (0.9f));
+    g.setColour (inkColour.withAlpha (0.92f));
     g.setFont (juce::FontOptions (15.0f).withStyle ("Bold"));
-    label (g, "BLANTO", { cx, 84.0f }, 160.0f, 20.0f);
+    label (g, "BLANTO AUDIO", { 372.0f, 74.0f }, 130.0f, 18.0f);
+    g.setFont (juce::FontOptions (15.0f).withStyle ("Regular"));
+    label (g, "CLIP", { 462.0f, 74.0f }, 60.0f, 18.0f);
 
-    g.setFont (juce::FontOptions (40.0f).withStyle ("Bold"));
-    g.setColour (juce::Colours::black.withAlpha (0.28f));
-    label (g, "CLIP", { cx + 1.5f, 120.5f }, 160.0f, 46.0f);
-    g.setColour (juce::Colours::white);
-    label (g, "CLIP", { cx, 119.0f }, 160.0f, 46.0f);
-
-    g.setColour (inkColour.withAlpha (0.55f));
-    g.drawHorizontalLine (150, cx - 62.0f, cx + 62.0f);
-    g.setColour (inkColour.withAlpha (0.85f));
-    g.setFont (juce::FontOptions (10.5f).withStyle ("Bold"));
-    label (g, "SOFT CLIPPER", { cx, 163.0f }, 160.0f, 14.0f);
+    g.setColour (inkColour.withAlpha (0.8f));
+    g.setFont (juce::FontOptions (8.0f));
+    g.drawFittedText ("Clean soft clipper for peak control.\nPush the gain, set the ceiling, pick your knee.",
+                      juce::Rectangle<int> (292, 88, 240, 24),
+                      juce::Justification::centredLeft, 2);
 }
 
 void ClipperEditor::resized()
 {
-    gainArea = juce::Rectangle<int> (0, 0, 120, 120).withCentre ({ 108, 108 });
-    ceilArea = juce::Rectangle<int> (0, 0, 120, 120).withCentre ({ 248, 108 });
-    kneeArea = juce::Rectangle<int> (0, 0, 84, 84).withCentre ({ 555, 118 });
+    gainArea = juce::Rectangle<int> (0, 0, 84, 84).withCentre ({ 122, 82 });
+    ceilArea = juce::Rectangle<int> (0, 0, 84, 84).withCentre ({ 236, 82 });
+    kneeArea = juce::Rectangle<int> (0, 0, 60, 60).withCentre ({ 620, 84 });
 
     gainKnob.setBounds (gainArea);
     ceilKnob.setBounds (ceilArea);
