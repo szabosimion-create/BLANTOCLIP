@@ -38,13 +38,11 @@ private:
     // 4x oversampling keeps the clipping clean (less aliasing)
     juce::dsp::Oversampling<float> oversampling { 2, 2,
         juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
-    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> dryDelay { 1024 };
-    juce::AudioBuffer<float> dryBuf;
 
-    juce::SmoothedValue<float> driveSm, ceilSm, mixSm;
-    std::atomic<float>* driveParam = nullptr;
-    std::atomic<float>* ceilParam  = nullptr;
-    std::atomic<float>* mixParam   = nullptr;
+    juce::SmoothedValue<float> gainSm, ceilSm;
+    std::atomic<float>* gainParam = nullptr;
+    std::atomic<float>* ceilParam = nullptr;
+    std::atomic<float>* kneeParam = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClipperProcessor)
 };

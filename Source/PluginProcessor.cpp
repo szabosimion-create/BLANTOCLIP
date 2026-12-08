@@ -4,9 +4,10 @@
 namespace
 {
     // Clean below the knee, smooth round-off above it, never exceeds the ceiling.
-    inline float softClip (float x, float ceiling) noexcept
+    // kneeFrac: how far up the ceiling the rounding starts (small = soft, large = hard)
+    inline float clipSample (float x, float ceiling, float kneeFrac) noexcept
     {
-        const float knee = 0.5f * ceiling;
+        const float knee = kneeFrac * ceiling;
         const float a = std::abs (x);
         if (a <= knee)
             return x;
@@ -22,9 +23,9 @@ ClipperProcessor::ClipperProcessor()
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "STATE", createLayout())
 {
-    driveParam = apvts.getRawParameterValue ("drive");
-    ceilParam  = apvts.getRawParameterValue ("ceiling");
-    mixParam   = apvts.getRawParameterValue ("mix");
+    gainParam = apvts.getRawParameterValue ("gain");
+    ceilParam = apvts.getRawParameterValue ("ceiling");
+    kneeParam = apvts.getRawParameterValue ("knee");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout ClipperProcessor::createLayout()
@@ -33,7 +34,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ClipperProcessor::createLayo
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
 
     p.push_back (std::make_unique<AudioParameterFloat> (
-        ParameterID { "drive", 1 }, "Drive",
+        ParameterID { "gain", 1 }, "Gain",
         NormalisableRange<float> (0.0f, 24.0f, 0.01f), 0.0f,
         AudioParameterFloatAttributes().withLabel ("dB")));
 
@@ -42,34 +43,23 @@ juce::AudioProcessorValueTreeState::ParameterLayout ClipperProcessor::createLayo
         NormalisableRange<float> (-12.0f, 0.0f, 0.01f), -0.3f,
         AudioParameterFloatAttributes().withLabel ("dB")));
 
-    p.push_back (std::make_unique<AudioParameterFloat> (
-        ParameterID { "mix", 1 }, "Mix",
-        NormalisableRange<float> (0.0f, 100.0f, 0.1f), 100.0f,
-        AudioParameterFloatAttributes().withLabel ("%")));
+    p.push_back (std::make_unique<AudioParameterChoice> (
+        ParameterID { "knee", 1 }, "Knee",
+        StringArray { "Soft", "Mid", "Hard" }, 1));
 
     return { p.begin(), p.end() };
 }
 
 void ClipperProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32) samplesPerBlock, 2 };
-
     oversampling.reset();
     oversampling.initProcessing ((size_t) samplesPerBlock);
+    setLatencySamples ((int) oversampling.getLatencyInSamples());
 
-    const float latency = oversampling.getLatencyInSamples();
-    setLatencySamples ((int) latency);
-
-    dryDelay.prepare (spec);
-    dryDelay.setDelay (latency);
-    dryBuf.setSize (2, samplesPerBlock);
-
-    driveSm.reset (sampleRate, 0.02);
-    ceilSm.reset  (sampleRate, 0.02);
-    mixSm.reset   (sampleRate, 0.02);
-    driveSm.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (driveParam->load()));
-    ceilSm.setCurrentAndTargetValue  (juce::Decibels::decibelsToGain (ceilParam->load()));
-    mixSm.setCurrentAndTargetValue   (mixParam->load() * 0.01f);
+    gainSm.reset (sampleRate, 0.02);
+    ceilSm.reset (sampleRate, 0.02);
+    gainSm.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (gainParam->load()));
+    ceilSm.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (ceilParam->load()));
 }
 
 bool ClipperProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -86,28 +76,19 @@ void ClipperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     if (buffer.getNumChannels() < 2 || n == 0)
         return;
 
-    driveSm.setTargetValue (juce::Decibels::decibelsToGain (driveParam->load()));
-    ceilSm.setTargetValue  (juce::Decibels::decibelsToGain (ceilParam->load()));
-    mixSm.setTargetValue   (mixParam->load() * 0.01f);
+    gainSm.setTargetValue (juce::Decibels::decibelsToGain (gainParam->load()));
+    ceilSm.setTargetValue (juce::Decibels::decibelsToGain (ceilParam->load()));
 
-    // Delayed dry copy (matches the oversampler latency)
-    if (dryBuf.getNumSamples() < n)
-        dryBuf.setSize (2, n, false, false, true);
-    for (int ch = 0; ch < 2; ++ch)
-        dryBuf.copyFrom (ch, 0, buffer, ch, 0, n);
-    {
-        juce::dsp::AudioBlock<float> dryBlock (dryBuf);
-        auto sub = dryBlock.getSubBlock (0, (size_t) n);
-        juce::dsp::ProcessContextReplacing<float> ctx (sub);
-        dryDelay.process (ctx);
-    }
+    static constexpr float kneeFractions[3] = { 0.20f, 0.50f, 0.85f };
+    const int kneeIndex = juce::jlimit (0, 2, (int) std::round (kneeParam->load()));
+    const float kneeFrac = kneeFractions[kneeIndex];
 
-    // Drive
+    // Gain
     float* l = buffer.getWritePointer (0);
     float* r = buffer.getWritePointer (1);
     for (int i = 0; i < n; ++i)
     {
-        const float g = driveSm.getNextValue();
+        const float g = gainSm.getNextValue();
         l[i] *= g;
         r[i] *= g;
     }
@@ -122,19 +103,9 @@ void ClipperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     {
         float* d = os.getChannelPointer (ch);
         for (size_t i = 0; i < m; ++i)
-            d[i] = softClip (d[i], ceiling);
+            d[i] = clipSample (d[i], ceiling, kneeFrac);
     }
     oversampling.processSamplesDown (blk);
-
-    // Mix
-    const float* dl = dryBuf.getReadPointer (0);
-    const float* dr = dryBuf.getReadPointer (1);
-    for (int i = 0; i < n; ++i)
-    {
-        const float w = mixSm.getNextValue();
-        l[i] = dl[i] * (1.0f - w) + l[i] * w;
-        r[i] = dr[i] * (1.0f - w) + r[i] * w;
-    }
 }
 
 juce::AudioProcessorEditor* ClipperProcessor::createEditor()

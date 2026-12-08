@@ -19,18 +19,15 @@ public:
     void resized() override;
 
 private:
-    struct Knob
-    {
-        juce::Slider slider;
-        juce::Label label;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
-    };
-
-    void addKnob (Knob&, const juce::String& paramId, const juce::String& name);
+    void setupKnob (juce::Slider&, std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>&,
+                    const juce::String& paramId);
 
     ClipperProcessor& processor;
     ClipperLookAndFeel lnf;
-    Knob drive, ceiling, mix;
+    juce::Slider gainKnob, ceilKnob, kneeKnob;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> gainAtt, ceilAtt, kneeAtt;
+
+    juce::Rectangle<int> gainArea, ceilArea, kneeArea;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClipperEditor)
 };
