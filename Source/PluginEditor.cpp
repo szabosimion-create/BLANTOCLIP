@@ -27,66 +27,51 @@ void ClipperLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int 
     const auto c = b.getCentre();
     const float angle = startAngle + pos * (endAngle - startAngle);
 
-    // ---- scale ticks
-    const int numTicks = isKnee ? 3 : 9;
-    for (int i = 0; i < numTicks; ++i)
+    // ---- scale: small dots
+    const int numDots = isKnee ? 3 : 11;
+    for (int i = 0; i < numDots; ++i)
     {
-        const float a = startAngle + (float) i * (endAngle - startAngle) / (float) (numTicks - 1);
-        const bool major = isKnee || (i % 2 == 0);
-        g.setColour (inkColour.withAlpha (major ? 0.95f : 0.6f));
-        g.drawLine (juce::Line<float> (polar (c, a, R * (major ? 0.78f : 0.82f)),
-                                       polar (c, a, R * 0.92f)),
-                    major ? 2.0f : 1.4f);
+        const float a = startAngle + (float) i * (endAngle - startAngle) / (float) (numDots - 1);
+        const bool end = (i == 0 || i == numDots - 1);
+        const float dr = (isKnee || end) ? 1.9f : 1.3f;
+        const auto p = polar (c, a, R * 0.90f);
+        g.setColour (inkColour.withAlpha (end || isKnee ? 0.95f : 0.65f));
+        g.fillEllipse (p.x - dr, p.y - dr, dr * 2.0f, dr * 2.0f);
     }
 
-    const float sr = R * 0.66f;     // knob radius
-    const float cr = sr * 0.84f;    // top cap radius
+    const float kr = R * 0.68f;   // knob radius
 
-    // ---- soft drop shadow
-    for (int i = 0; i < 4; ++i)
+    // ---- soft shadow
+    for (int i = 0; i < 5; ++i)
     {
-        const float grow = (float) i * 2.0f;
-        g.setColour (juce::Colours::black.withAlpha (0.10f));
-        g.fillEllipse (c.x - sr - grow, c.y - sr - grow + 4.0f, (sr + grow) * 2.0f, (sr + grow) * 2.0f);
+        const float grow = (float) i * 1.6f;
+        g.setColour (juce::Colours::black.withAlpha (0.07f));
+        g.fillEllipse (c.x - kr - grow, c.y - kr - grow + 3.5f, (kr + grow) * 2.0f, (kr + grow) * 2.0f);
     }
 
-    // ---- knurled skirt
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff4b4b4d), c.x, c.y - sr,
-                                             juce::Colour (0xff0c0c0d), c.x, c.y + sr, false));
-    g.fillEllipse (c.x - sr, c.y - sr, sr * 2.0f, sr * 2.0f);
+    // ---- matte black body
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a3a3d), c.x - kr * 0.5f, c.y - kr * 0.7f,
+                                             juce::Colour (0xff0e0e0f), c.x + kr * 0.8f, c.y + kr, true));
+    g.fillEllipse (c.x - kr, c.y - kr, kr * 2.0f, kr * 2.0f);
 
-    const int ridges = 54;
-    for (int i = 0; i < ridges; ++i)
-    {
-        const float a = juce::MathConstants<float>::twoPi * (float) i / (float) ridges;
-        g.setColour (juce::Colours::white.withAlpha (0.13f));
-        g.drawLine (juce::Line<float> (polar (c, a, sr * 0.90f), polar (c, a, sr * 0.995f)), 1.1f);
-    }
-    g.setColour (juce::Colours::black.withAlpha (0.8f));
-    g.drawEllipse (c.x - sr, c.y - sr, sr * 2.0f, sr * 2.0f, 1.0f);
+    // thin edge highlight
+    g.setColour (juce::Colours::white.withAlpha (0.14f));
+    g.drawEllipse (c.x - kr + 0.5f, c.y - kr + 0.5f, kr * 2.0f - 1.0f, kr * 2.0f - 1.0f, 1.0f);
 
-    // ---- brushed aluminium cap
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xfff4f4f4), c.x - cr * 0.55f, c.y - cr * 0.65f,
-                                             juce::Colour (0xff8b8b8e), c.x + cr * 0.9f,  c.y + cr * 0.95f, true));
-    g.fillEllipse (c.x - cr, c.y - cr, cr * 2.0f, cr * 2.0f);
-
-    for (int i = 1; i <= 7; ++i)
-    {
-        const float rr = cr * (float) i / 7.5f;
-        g.setColour ((i % 2 ? juce::Colours::white : juce::Colours::black).withAlpha (0.05f));
-        g.drawEllipse (c.x - rr, c.y - rr, rr * 2.0f, rr * 2.0f, 1.0f);
-    }
-    g.setColour (juce::Colours::black.withAlpha (0.45f));
-    g.drawEllipse (c.x - cr, c.y - cr, cr * 2.0f, cr * 2.0f, 1.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.55f));
-    g.drawEllipse (c.x - cr + 1.0f, c.y - cr + 1.0f, cr * 2.0f - 2.0f, cr * 2.0f - 2.0f, 0.8f);
+    // flat top face
+    const float tr = kr * 0.84f;
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff2c2c2f), c.x, c.y - tr,
+                                             juce::Colour (0xff18181a), c.x, c.y + tr, false));
+    g.fillEllipse (c.x - tr, c.y - tr, tr * 2.0f, tr * 2.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.drawEllipse (c.x - tr, c.y - tr, tr * 2.0f, tr * 2.0f, 1.0f);
 
     // ---- indicator line
     juce::Path ind;
-    ind.startNewSubPath (polar (c, angle, cr * 0.42f));
-    ind.lineTo (polar (c, angle, cr * 0.93f));
-    g.setColour (juce::Colour (0xff1b1b1d));
-    g.strokePath (ind, juce::PathStrokeType (isKnee ? 2.4f : 3.0f,
+    ind.startNewSubPath (polar (c, angle, tr * 0.34f));
+    ind.lineTo (polar (c, angle, tr * 0.90f));
+    g.setColour (juce::Colour (0xfff4f1ea));
+    g.strokePath (ind, juce::PathStrokeType (isKnee ? 2.2f : 2.8f,
                                              juce::PathStrokeType::curved,
                                              juce::PathStrokeType::rounded));
 }
@@ -195,11 +180,11 @@ void ClipperEditor::paint (juce::Graphics& g)
     const auto gc = gainArea.toFloat().getCentre();
     const auto cc = ceilArea.toFloat().getCentre();
     const float kr = (float) gainArea.getWidth() * 0.5f;
-    for (int k = 0; k < 5; ++k)
+    for (int k : { 0, 4 })
     {
         const float a = kKnobStart + (float) k * 0.25f * (kKnobEnd - kKnobStart);
-        label (g, gainNums[k], polar (gc, a, kr * 1.10f), 26.0f, 10.0f);
-        label (g, ceilNums[k], polar (cc, a, kr * 1.10f), 26.0f, 10.0f);
+        label (g, gainNums[k], polar (gc, a, kr * 1.08f), 26.0f, 10.0f);
+        label (g, ceilNums[k], polar (cc, a, kr * 1.08f), 26.0f, 10.0f);
     }
 
     // ---- knee labels
