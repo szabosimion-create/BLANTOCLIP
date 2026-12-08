@@ -1,6 +1,12 @@
 #pragma once
 #include "PluginProcessor.h"
 
+// Rotary sweep (radians, clockwise from 12 o'clock)
+inline constexpr float kKnobStart = juce::MathConstants<float>::pi * 1.15f;
+inline constexpr float kKnobEnd   = juce::MathConstants<float>::pi * 2.85f;
+inline constexpr float kKneeStart = juce::MathConstants<float>::pi * 1.75f;
+inline constexpr float kKneeEnd   = juce::MathConstants<float>::pi * 2.25f;
+
 class ClipperLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
