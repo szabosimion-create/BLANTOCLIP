@@ -1,6 +1,9 @@
 #include "PluginEditor.h"
 
-static const juce::Colour inkColour { 0xff24130a };
+static const juce::Colour accent    { 0xff35d0c0 };
+static const juce::Colour textMain  { 0xffe8ecf0 };
+static const juce::Colour textDim   { 0xff8b95a1 };
+static const juce::Colour tickCol   { 0xffa6afb9 };
 
 static juce::Point<float> polar (juce::Point<float> c, float angle, float radius)
 {
@@ -33,7 +36,7 @@ void ClipperLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int 
     {
         const float a = startAngle + (float) i * (endAngle - startAngle) / (float) (numTicks - 1);
         const bool major = isKnee || i == 0 || i == numTicks - 1 || i == (numTicks - 1) / 2;
-        g.setColour (inkColour.withAlpha (major ? 0.95f : 0.7f));
+        g.setColour (tickCol.withAlpha (major ? 0.95f : 0.7f));
         g.drawLine (juce::Line<float> (polar (c, a, R * (major ? 0.82f : 0.85f)),
                                        polar (c, a, R * 0.96f)),
                     major ? 1.8f : 1.2f);
@@ -119,8 +122,122 @@ void ClipperLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int 
 }
 
 //==============================================================================
+CurveDisplay::CurveDisplay (juce::AudioProcessorValueTreeState& apvts)
+{
+    gainParam = apvts.getRawParameterValue ("gain");
+    ceilParam = apvts.getRawParameterValue ("ceiling");
+    kneeParam = apvts.getRawParameterValue ("knee");
+    startTimerHz (30);
+}
+
+void CurveDisplay::timerCallback()
+{
+    const float gv = gainParam->load(), cv = ceilParam->load(), kv = kneeParam->load();
+    if (gv != lastGain || cv != lastCeil || kv != lastKnee)
+    {
+        lastGain = gv; lastCeil = cv; lastKnee = kv;
+        repaint();
+    }
+}
+
+void CurveDisplay::paint (juce::Graphics& g)
+{
+    const auto b = getLocalBounds().toFloat();
+
+    g.setColour (juce::Colour (0xff0c0e11));
+    g.fillRoundedRectangle (b, 7.0f);
+    g.setColour (juce::Colour (0xff2b323a));
+    g.drawRoundedRectangle (b.reduced (0.5f), 7.0f, 1.0f);
+
+    const float gainDb  = gainParam->load();
+    const float ceilDb  = ceilParam->load();
+    const int   kneeIdx = juce::jlimit (0, 2, (int) std::round (kneeParam->load()));
+    const float gainLin = juce::Decibels::decibelsToGain (gainDb);
+    const float ceilLin = juce::Decibels::decibelsToGain (ceilDb);
+    const float kneeFrac = kKneeFractions[kneeIdx];
+
+    auto plot = b.reduced (16.0f, 26.0f);
+    constexpr float xMin = -30.0f, xMax = 6.0f, yMin = -30.0f, yMax = 6.0f;
+    auto mapX = [&] (float db) { return plot.getX() + (db - xMin) / (xMax - xMin) * plot.getWidth(); };
+    auto mapY = [&] (float db) { return plot.getBottom() - (db - yMin) / (yMax - yMin) * plot.getHeight(); };
+
+    // captions
+    g.setFont (juce::FontOptions (8.5f).withStyle ("Bold"));
+    g.setColour (textDim);
+    g.drawText ("TRANSFER CURVE", juce::Rectangle<float> (b.getX() + 14.0f, b.getY() + 7.0f, 120.0f, 12.0f),
+                juce::Justification::centredLeft, false);
+    g.setColour (accent);
+    g.drawText (juce::String (ceilDb, 1) + " dB CEILING",
+                juce::Rectangle<float> (b.getRight() - 134.0f, b.getY() + 7.0f, 120.0f, 12.0f),
+                juce::Justification::centredRight, false);
+
+    // axis numbers
+    g.setColour (textDim.withAlpha (0.8f));
+    g.setFont (juce::FontOptions (8.0f));
+    for (int db : { -24, -12, 0 })
+        label (g, juce::String (db), { mapX ((float) db), plot.getBottom() + 10.0f }, 26.0f, 10.0f);
+    g.drawText ("IN dB", juce::Rectangle<float> (b.getRight() - 54.0f, b.getBottom() - 16.0f, 40.0f, 10.0f),
+                juce::Justification::centredRight, false);
+
+    {
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (plot.expanded (1.0f).toNearestInt());
+
+        // grid
+        for (int db = -30; db <= 6; db += 6)
+        {
+            const float a = (db == 0) ? 0.18f : 0.06f;
+            g.setColour (juce::Colours::white.withAlpha (a));
+            g.drawVerticalLine   ((int) mapX ((float) db), plot.getY(), plot.getBottom());
+            g.drawHorizontalLine ((int) mapY ((float) db), plot.getX(), plot.getRight());
+        }
+
+        auto dashed = [&] (juce::Point<float> p1, juce::Point<float> p2, juce::Colour col)
+        {
+            juce::Path line, out;
+            line.startNewSubPath (p1);
+            line.lineTo (p2);
+            const float dashes[] = { 4.0f, 3.5f };
+            juce::PathStrokeType (1.1f).createDashedStroke (out, line, dashes, 2);
+            g.setColour (col);
+            g.fillPath (out);
+        };
+
+        // 1:1 reference line and ceiling line
+        dashed ({ mapX (xMin), mapY (xMin) }, { mapX (yMax), mapY (yMax) }, juce::Colours::white.withAlpha (0.25f));
+        dashed ({ plot.getX(), mapY (ceilDb) }, { plot.getRight(), mapY (ceilDb) }, accent.withAlpha (0.45f));
+
+        // the curve
+        juce::Path curvePath;
+        const int N = 260;
+        for (int i = 0; i <= N; ++i)
+        {
+            const float inDb = xMin + (xMax - xMin) * (float) i / (float) N;
+            const float x = juce::Decibels::decibelsToGain (inDb) * gainLin;
+            const float y = clipSample (x, ceilLin, kneeFrac);
+            const float outDb = juce::jmax (yMin - 3.0f, 20.0f * std::log10 (juce::jmax (y, 1.0e-6f)));
+            const juce::Point<float> p (mapX (inDb), mapY (outDb));
+            if (i == 0) curvePath.startNewSubPath (p); else curvePath.lineTo (p);
+        }
+
+        juce::Path fill (curvePath);
+        fill.lineTo (plot.getRight(), plot.getBottom() + 4.0f);
+        fill.lineTo (plot.getX(),     plot.getBottom() + 4.0f);
+        fill.closeSubPath();
+        g.setGradientFill (juce::ColourGradient (accent.withAlpha (0.20f), 0.0f, plot.getY(),
+                                                 accent.withAlpha (0.0f),  0.0f, plot.getBottom(), false));
+        g.fillPath (fill);
+
+        g.setColour (accent.withAlpha (0.14f));
+        g.strokePath (curvePath, juce::PathStrokeType (6.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (accent);
+        g.strokePath (curvePath, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+}
+
+//==============================================================================
 ClipperEditor::ClipperEditor (ClipperProcessor& p)
-    : AudioProcessorEditor (&p), processor (p)
+    : AudioProcessorEditor (&p), processor (p), curve (p.apvts)
 {
     setLookAndFeel (&lnf);
 
@@ -133,7 +250,8 @@ ClipperEditor::ClipperEditor (ClipperProcessor& p)
     kneeKnob.setRotaryParameters (kKneeStart, kKneeEnd, true);
     kneeKnob.getProperties().set ("knee", true);
 
-    setSize (720, 170);
+    addAndMakeVisible (curve);
+    setSize (740, 260);
 }
 
 ClipperEditor::~ClipperEditor()
@@ -157,64 +275,71 @@ void ClipperEditor::paint (juce::Graphics& g)
 {
     const float W = (float) getWidth();
     const float H = (float) getHeight();
-    const float plateTop = 20.0f, plateBottom = H - 20.0f;
-    const auto plate = juce::Rectangle<float> (0.0f, plateTop, W, plateBottom - plateTop);
+    const float headerH = 38.0f, footerH = 26.0f;
 
-    // ---- dark surround with warm glow
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0d0705), 0.0f, 0.0f,
-                                             juce::Colour (0xff2a1409), 0.0f, H, false));
-    g.fillAll();
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffe07a2a).withAlpha (0.28f), W * 0.5f, H * 0.5f,
-                                             juce::Colours::transparentBlack, W * 0.5f - 360.0f, H * 0.5f, true));
+    // ---- graphite panel
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff292e35), 0.0f, 0.0f,
+                                             juce::Colour (0xff171a1f), 0.0f, H, false));
     g.fillAll();
 
-    // ---- plate shadow
-    for (int i = 0; i < 5; ++i)
+    // subtle fine texture
+    for (int yy = 0; yy < getHeight(); yy += 3)
     {
-        g.setColour (juce::Colours::black.withAlpha (0.10f));
-        g.fillRect (plate.expanded (0.0f, (float) i * 1.5f).translated (0.0f, 3.0f));
+        g.setColour (juce::Colours::white.withAlpha (0.012f));
+        g.drawHorizontalLine (yy, 0.0f, W);
     }
 
-    // ---- copper-orange faceplate
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffe28a3a), 0.0f, plateTop,
-                                             juce::Colour (0xffb9561a), 0.0f, plateBottom, false));
-    g.fillRect (plate);
-    for (float yy = plateTop; yy < plateBottom; yy += 2.0f)
+    // ---- header
+    g.setColour (juce::Colour (0xff111418));
+    g.fillRect (0.0f, 0.0f, W, headerH);
+    g.setGradientFill (juce::ColourGradient (accent.withAlpha (0.0f), 0.0f, 0.0f,
+                                             accent.withAlpha (0.0f), W, 0.0f, false));
     {
-        g.setColour ((((int) yy % 4 == 0) ? juce::Colours::white : juce::Colours::black).withAlpha (0.028f));
-        g.drawHorizontalLine ((int) yy, 0.0f, W);
+        juce::ColourGradient line (accent.withAlpha (0.0f), 0.0f, 0.0f, accent.withAlpha (0.0f), W, 0.0f, false);
+        line.addColour (0.5, accent.withAlpha (0.85f));
+        g.setGradientFill (line);
+        g.fillRect (0.0f, headerH - 1.0f, W, 1.5f);
     }
-    g.setColour (juce::Colours::white.withAlpha (0.40f));
-    g.drawHorizontalLine ((int) plateTop, 0.0f, W);
-    g.setColour (juce::Colours::black.withAlpha (0.45f));
-    g.drawHorizontalLine ((int) plateBottom - 1, 0.0f, W);
 
-    // ---- rack ears
-    const float earW = 34.0f;
-    g.setColour (juce::Colours::black.withAlpha (0.30f));
-    g.fillRect (earW, plateTop, 1.0f, plate.getHeight());
-    g.fillRect (W - earW, plateTop, 1.0f, plate.getHeight());
-    g.setColour (juce::Colours::white.withAlpha (0.18f));
-    g.fillRect (earW + 1.0f, plateTop, 1.0f, plate.getHeight());
-    g.fillRect (W - earW + 1.0f, plateTop, 1.0f, plate.getHeight());
-
-    auto slot = [&] (float cx, float cy)
+    // logo mark: clipped wave in a rounded square
     {
-        juce::Rectangle<float> r (14.0f, 8.0f);
-        r = r.withCentre ({ cx, cy });
-        g.setColour (juce::Colour (0xff0d0705));
-        g.fillRoundedRectangle (r, 4.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.25f));
-        g.drawRoundedRectangle (r.expanded (0.5f), 4.0f, 0.8f);
-    };
-    for (float cx : { earW * 0.5f, W - earW * 0.5f })
-    {
-        slot (cx, plateTop + 22.0f);
-        slot (cx, plateBottom - 22.0f);
+        const juce::Rectangle<float> mark (20.0f, 10.0f, 20.0f, 18.0f);
+        g.setColour (accent);
+        g.drawRoundedRectangle (mark, 4.0f, 1.6f);
+        juce::Path wave;
+        wave.startNewSubPath (mark.getX() + 3.5f,  mark.getBottom() - 5.0f);
+        wave.lineTo (mark.getX() + 7.0f,  mark.getY() + 5.0f);
+        wave.lineTo (mark.getRight() - 7.0f, mark.getY() + 5.0f);
+        wave.lineTo (mark.getRight() - 3.5f, mark.getBottom() - 5.0f);
+        g.strokePath (wave, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
+
+    g.setColour (textMain);
+    g.setFont (juce::FontOptions (16.0f).withStyle ("Bold"));
+    g.drawText ("BLANTO", juce::Rectangle<float> (50.0f, 9.0f, 80.0f, 20.0f), juce::Justification::centredLeft, false);
+    g.setFont (juce::FontOptions (16.0f).withStyle ("Regular"));
+    g.setColour (accent);
+    g.drawText ("CLIP", juce::Rectangle<float> (118.0f, 9.0f, 60.0f, 20.0f), juce::Justification::centredLeft, false);
+
+    g.setColour (textDim);
+    g.setFont (juce::FontOptions (9.5f).withStyle ("Bold"));
+    g.drawText ("SOFT CLIPPER", juce::Rectangle<float> (W - 160.0f, 9.0f, 140.0f, 20.0f),
+                juce::Justification::centredRight, false);
+
+    // ---- footer
+    g.setColour (juce::Colour (0xff111418));
+    g.fillRect (0.0f, H - footerH, W, footerH);
+    g.setColour (juce::Colours::white.withAlpha (0.06f));
+    g.fillRect (0.0f, H - footerH, W, 1.0f);
+    g.setColour (textDim.withAlpha (0.8f));
+    g.setFont (juce::FontOptions (8.5f).withStyle ("Bold"));
+    g.drawText ("BLANTO AUDIO", juce::Rectangle<float> (20.0f, H - footerH, 160.0f, footerH),
+                juce::Justification::centredLeft, false);
+    g.drawText ("4X OVERSAMPLED   |   VST3", juce::Rectangle<float> (W - 220.0f, H - footerH, 200.0f, footerH),
+                juce::Justification::centredRight, false);
 
     // ---- scale numbers
-    g.setColour (inkColour.withAlpha (0.9f));
+    g.setColour (textDim);
     g.setFont (juce::FontOptions (8.5f).withStyle ("Bold"));
 
     const char* gainNums[5] = { "0", "6", "12", "18", "24" };
@@ -241,32 +366,21 @@ void ClipperEditor::paint (juce::Graphics& g)
     }
 
     // ---- control names
-    g.setFont (juce::FontOptions (9.5f).withStyle ("Bold"));
-    label (g, "GAIN",    { gc.x, gc.y + kr + 9.0f }, 70.0f, 12.0f);
-    label (g, "CEILING", { cc.x, cc.y + kr + 9.0f }, 70.0f, 12.0f);
-    label (g, "KNEE",    { kc.x, kc.y + kneeR + 16.0f }, 70.0f, 12.0f);
-
-    // ---- centre branding
-    g.setColour (inkColour.withAlpha (0.92f));
-    g.setFont (juce::FontOptions (15.0f).withStyle ("Bold"));
-    label (g, "BLANTO AUDIO", { 372.0f, 74.0f }, 130.0f, 18.0f);
-    g.setFont (juce::FontOptions (15.0f).withStyle ("Regular"));
-    label (g, "CLIP", { 462.0f, 74.0f }, 60.0f, 18.0f);
-
-    g.setColour (inkColour.withAlpha (0.8f));
-    g.setFont (juce::FontOptions (8.0f));
-    g.drawFittedText ("Clean soft clipper for peak control.\nPush the gain, set the ceiling, pick your knee.",
-                      juce::Rectangle<int> (292, 88, 240, 24),
-                      juce::Justification::centredLeft, 2);
+    g.setColour (textMain);
+    g.setFont (juce::FontOptions (10.0f).withStyle ("Bold"));
+    label (g, "GAIN",    { gc.x, gc.y + kr + 14.0f }, 70.0f, 12.0f);
+    label (g, "CEILING", { cc.x, cc.y + kr + 14.0f }, 70.0f, 12.0f);
+    label (g, "KNEE",    { kc.x, kc.y + kneeR + 22.0f }, 70.0f, 12.0f);
 }
 
 void ClipperEditor::resized()
 {
-    gainArea = juce::Rectangle<int> (0, 0, 84, 84).withCentre ({ 122, 82 });
-    ceilArea = juce::Rectangle<int> (0, 0, 84, 84).withCentre ({ 236, 82 });
-    kneeArea = juce::Rectangle<int> (0, 0, 60, 60).withCentre ({ 620, 84 });
+    gainArea = juce::Rectangle<int> (0, 0, 88, 88).withCentre ({ 100, 134 });
+    ceilArea = juce::Rectangle<int> (0, 0, 88, 88).withCentre ({ 208, 134 });
+    kneeArea = juce::Rectangle<int> (0, 0, 72, 72).withCentre ({ 650, 136 });
 
     gainKnob.setBounds (gainArea);
     ceilKnob.setBounds (ceilArea);
     kneeKnob.setBounds (kneeArea);
+    curve.setBounds (juce::Rectangle<int> (282, 56, 300, 168));
 }

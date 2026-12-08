@@ -15,6 +15,22 @@ public:
                            juce::Slider&) override;
 };
 
+// Live transfer-curve display: shows exactly what the clipper does to the signal
+class CurveDisplay : public juce::Component, private juce::Timer
+{
+public:
+    explicit CurveDisplay (juce::AudioProcessorValueTreeState&);
+    void paint (juce::Graphics&) override;
+
+private:
+    void timerCallback() override;
+
+    std::atomic<float>* gainParam;
+    std::atomic<float>* ceilParam;
+    std::atomic<float>* kneeParam;
+    float lastGain = -1.0f, lastCeil = -1.0f, lastKnee = -1.0f;
+};
+
 class ClipperEditor : public juce::AudioProcessorEditor
 {
 public:
@@ -32,6 +48,7 @@ private:
     ClipperLookAndFeel lnf;
     juce::Slider gainKnob, ceilKnob, kneeKnob;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> gainAtt, ceilAtt, kneeAtt;
+    CurveDisplay curve;
 
     juce::Rectangle<int> gainArea, ceilArea, kneeArea;
 

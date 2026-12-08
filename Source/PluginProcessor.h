@@ -2,6 +2,21 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 
+// Knee positions: how far up the ceiling the rounding starts (Soft / Mid / Hard)
+inline constexpr float kKneeFractions[3] = { 0.20f, 0.50f, 0.85f };
+
+// Clean below the knee, smooth round-off above it, never exceeds the ceiling.
+inline float clipSample (float x, float ceiling, float kneeFrac) noexcept
+{
+    const float knee = kneeFrac * ceiling;
+    const float a = std::abs (x);
+    if (a <= knee)
+        return x;
+    const float range = ceiling - knee;
+    const float y = knee + range * std::tanh ((a - knee) / range);
+    return x < 0.0f ? -y : y;
+}
+
 class ClipperProcessor : public juce::AudioProcessor
 {
 public:

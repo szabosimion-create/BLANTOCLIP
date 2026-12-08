@@ -1,22 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-namespace
-{
-    // Clean below the knee, smooth round-off above it, never exceeds the ceiling.
-    // kneeFrac: how far up the ceiling the rounding starts (small = soft, large = hard)
-    inline float clipSample (float x, float ceiling, float kneeFrac) noexcept
-    {
-        const float knee = kneeFrac * ceiling;
-        const float a = std::abs (x);
-        if (a <= knee)
-            return x;
-        const float range = ceiling - knee;
-        const float y = knee + range * std::tanh ((a - knee) / range);
-        return x < 0.0f ? -y : y;
-    }
-}
-
 ClipperProcessor::ClipperProcessor()
     : AudioProcessor (BusesProperties()
                         .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
@@ -79,9 +63,8 @@ void ClipperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     gainSm.setTargetValue (juce::Decibels::decibelsToGain (gainParam->load()));
     ceilSm.setTargetValue (juce::Decibels::decibelsToGain (ceilParam->load()));
 
-    static constexpr float kneeFractions[3] = { 0.20f, 0.50f, 0.85f };
     const int kneeIndex = juce::jlimit (0, 2, (int) std::round (kneeParam->load()));
-    const float kneeFrac = kneeFractions[kneeIndex];
+    const float kneeFrac = kKneeFractions[kneeIndex];
 
     // Gain
     float* l = buffer.getWritePointer (0);
