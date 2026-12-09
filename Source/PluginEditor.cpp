@@ -100,7 +100,9 @@ void ClipperLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int 
         const bool major = isKnee || (i % 5 == 0);
         const juce::Line<float> ln (polar (c, a, R * (major ? 0.81f : 0.84f)), polar (c, a, R * 0.95f));
         g.setColour (juce::Colours::white.withAlpha (0.30f));
-        g.drawLine (ln.translated (0.0f, 1.0f), major ? 2.0f : 1.1f);
+        g.drawLine (juce::Line<float> (ln.getStart() + juce::Point<float> (0.0f, 1.0f),
+                                       ln.getEnd()   + juce::Point<float> (0.0f, 1.0f)),
+                    major ? 2.0f : 1.1f);
         g.setColour (ink.withAlpha (major ? 0.95f : 0.72f));
         g.drawLine (ln, major ? 2.0f : 1.1f);
     }

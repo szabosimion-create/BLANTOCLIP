@@ -89,7 +89,7 @@ void ClipperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const float ceiling = ceilSm.skip (n);
     juce::dsp::AudioBlock<float> block (buffer);
     auto blk = block.getSubsetChannelBlock (0, 2).getSubBlock (0, (size_t) n);
-    auto& os = oversampling.processSamplesUp (blk);
+    auto os = oversampling.processSamplesUp (blk);
     const size_t m = os.getNumSamples();
     for (size_t ch = 0; ch < 2; ++ch)
     {
