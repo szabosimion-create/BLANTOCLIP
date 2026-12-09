@@ -15,23 +15,31 @@ public:
                            juce::Slider&) override;
 };
 
-// Live transfer-curve display: shows exactly what the clipper does to the signal
-class CurveDisplay : public juce::Component, private juce::Timer
+// Segmented LED meter (1 or 2 bars). GainReduction fills from the top, Level from the bottom.
+class MeterBar : public juce::Component
 {
 public:
-    explicit CurveDisplay (juce::AudioProcessorValueTreeState&);
+    enum Kind { GainReduction, Level };
+    MeterBar (Kind k, int numChannels) : kind (k), channels (numChannels) {}
+
+    void setValue (int channel, float v);
     void paint (juce::Graphics&) override;
 
 private:
-    void timerCallback() override;
-
-    std::atomic<float>* gainParam;
-    std::atomic<float>* ceilParam;
-    std::atomic<float>* kneeParam;
-    float lastGain = -1.0f, lastCeil = -1.0f, lastKnee = -1.0f;
+    Kind kind;
+    int channels;
+    float value[2] { 0.0f, 0.0f };
 };
 
-class ClipperEditor : public juce::AudioProcessorEditor
+// Toggle-switch style bypass control with its own red lamp
+class BypassSwitch : public juce::ToggleButton
+{
+public:
+    BypassSwitch() = default;
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+};
+
+class ClipperEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit ClipperEditor (ClipperProcessor&);
@@ -41,6 +49,7 @@ public:
     void resized() override;
 
 private:
+    void timerCallback() override;
     void setupKnob (juce::Slider&, std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>&,
                     const juce::String& paramId);
 
@@ -48,9 +57,16 @@ private:
     ClipperLookAndFeel lnf;
     juce::Slider gainKnob, ceilKnob, kneeKnob;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> gainAtt, ceilAtt, kneeAtt;
-    CurveDisplay curve;
 
-    juce::Rectangle<int> gainArea, ceilArea, kneeArea;
+    BypassSwitch bypassSwitch;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAtt;
+
+    MeterBar grMeter  { MeterBar::GainReduction, 1 };
+    MeterBar outMeter { MeterBar::Level, 2 };
+
+    float grDisp = 0.0f, lDisp = -60.0f, rDisp = -60.0f;
+    int clipHold = 0;
+    bool clipLit = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClipperEditor)
 };

@@ -47,6 +47,11 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
+    // Peak values since the editor last looked (the editor reads and resets them)
+    std::atomic<float> meterGR { 0.0f };   // gain reduction in dB
+    std::atomic<float> meterL  { 0.0f };   // output peak, linear
+    std::atomic<float> meterR  { 0.0f };
+
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
@@ -55,9 +60,10 @@ private:
         juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
 
     juce::SmoothedValue<float> gainSm, ceilSm;
-    std::atomic<float>* gainParam = nullptr;
-    std::atomic<float>* ceilParam = nullptr;
-    std::atomic<float>* kneeParam = nullptr;
+    std::atomic<float>* gainParam   = nullptr;
+    std::atomic<float>* ceilParam   = nullptr;
+    std::atomic<float>* kneeParam   = nullptr;
+    std::atomic<float>* bypassParam = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClipperProcessor)
 };
