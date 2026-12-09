@@ -55,11 +55,12 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
-    // 4x oversampling keeps the clipping clean (less aliasing)
-    juce::dsp::Oversampling<float> oversampling { 2, 2,
+    // 8x oversampling keeps the clipping clean (very little aliasing)
+    juce::dsp::Oversampling<float> oversampling { 2, 3,
         juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
 
     juce::SmoothedValue<float> gainSm, ceilSm;
+    std::vector<float> ceilBuf;      // per-sample ceiling for the current block
     std::atomic<float>* gainParam   = nullptr;
     std::atomic<float>* ceilParam   = nullptr;
     std::atomic<float>* kneeParam   = nullptr;

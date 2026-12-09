@@ -40,6 +40,8 @@ void ClipperProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     oversampling.initProcessing ((size_t) samplesPerBlock);
     setLatencySamples ((int) oversampling.getLatencyInSamples());
 
+    ceilBuf.assign ((size_t) juce::jmax (samplesPerBlock, 16), 1.0f);
+
     gainSm.reset (sampleRate, 0.02);
     ceilSm.reset (sampleRate, 0.02);
     gainSm.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (gainParam->load()));
@@ -66,20 +68,27 @@ void ClipperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const int kneeIndex = juce::jlimit (0, 2, (int) std::round (kneeParam->load()));
     const float kneeFrac = kKneeFractions[kneeIndex];
 
-    // Gain
+    // Gain, and a smooth per-sample ceiling
     float* l = buffer.getWritePointer (0);
     float* r = buffer.getWritePointer (1);
+    const int cap = (int) ceilBuf.size();
     float preMax = 0.0f;
+    float lastCeil = ceilSm.getCurrentValue();
     for (int i = 0; i < n; ++i)
     {
         const float g = gainSm.getNextValue();
         l[i] *= g;
         r[i] *= g;
         preMax = juce::jmax (preMax, std::abs (l[i]), std::abs (r[i]));
-    }
 
-    // Clip at 4x
-    const float ceiling = ceilSm.skip (n);
+        lastCeil = ceilSm.getNextValue();
+        if (i < cap)
+            ceilBuf[(size_t) i] = lastCeil;
+    }
+    auto ceilAt = [&] (int i) { return i < cap ? ceilBuf[(size_t) i] : lastCeil; };
+
+    // Soft clip at 8x
+    const int factor = (int) oversampling.getOversamplingFactor();
     juce::dsp::AudioBlock<float> block (buffer);
     auto blk = block.getSubsetChannelBlock (0, 2).getSubBlock (0, (size_t) n);
     auto os = oversampling.processSamplesUp (blk);
@@ -88,25 +97,31 @@ void ClipperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     {
         float* d = os.getChannelPointer (ch);
         for (size_t i = 0; i < m; ++i)
-            d[i] = clipSample (d[i], ceiling, kneeFrac);
+            d[i] = clipSample (d[i], ceilAt ((int) (i / (size_t) factor)), kneeFrac);
     }
     oversampling.processSamplesDown (blk);
 
-    // Meters
+    // Safety stage: the down-sampling filter can overshoot a flat-topped wave by a fraction of a dB.
+    // This trims that, so the output never goes above the Ceiling you set.
     float pl = 0.0f, pr = 0.0f;
     for (int i = 0; i < n; ++i)
     {
+        const float c = ceilAt (i);
+        l[i] = juce::jlimit (-c, c, l[i]);
+        r[i] = juce::jlimit (-c, c, r[i]);
         pl = juce::jmax (pl, std::abs (l[i]));
         pr = juce::jmax (pr, std::abs (r[i]));
     }
+
+    // Meters
     const float postMax = juce::jmax (pl, pr);
     float gr = 0.0f;
     if (preMax > 1.0e-6f && postMax > 1.0e-6f)
         gr = juce::jmax (0.0f, 20.0f * std::log10 (preMax / postMax));
 
-    meterGR.store (juce::jmax (meterGR.load (std::memory_order_relaxed), gr),  std::memory_order_relaxed);
-    meterL.store  (juce::jmax (meterL.load  (std::memory_order_relaxed), pl),  std::memory_order_relaxed);
-    meterR.store  (juce::jmax (meterR.load  (std::memory_order_relaxed), pr),  std::memory_order_relaxed);
+    meterGR.store (juce::jmax (meterGR.load (std::memory_order_relaxed), gr), std::memory_order_relaxed);
+    meterL.store  (juce::jmax (meterL.load  (std::memory_order_relaxed), pl), std::memory_order_relaxed);
+    meterR.store  (juce::jmax (meterR.load  (std::memory_order_relaxed), pr), std::memory_order_relaxed);
 }
 
 juce::AudioProcessorEditor* ClipperProcessor::createEditor()
