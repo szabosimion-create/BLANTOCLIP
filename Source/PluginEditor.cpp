@@ -16,7 +16,6 @@ static constexpr int kBigKnob = 200, kKneeKnob = 130;
 
 static const juce::Rectangle<int> kGrBounds  { 108, 118, 36, 196 };
 static const juce::Rectangle<int> kOutBounds { 760, 118, 56, 196 };
-static const juce::Rectangle<int> kBypassBounds { 64, 34, 40, 62 };
 
 static juce::Point<float> polar (juce::Point<float> c, float angle, float radius)
 {
@@ -50,16 +49,14 @@ static void drawScrew (juce::Graphics& g, float cx, float cy)
 }
 
 //==============================================================================
-void ClipperLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h,
-                                           float pos, float startAngle, float endAngle,
-                                           juce::Slider& s)
+void ClipperLookAndFeel::renderKnob (juce::Graphics& g, int w, int h, bool isKnee)
 {
-    const bool isKnee = (bool) s.getProperties().getWithDefault ("knee", false);
+    const float startAngle = isKnee ? kKneeStart : kKnobStart;
+    const float endAngle   = isKnee ? kKneeEnd   : kKnobEnd;
 
-    const auto b = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (2.0f);
+    const auto b = juce::Rectangle<float> (0.0f, 0.0f, (float) w, (float) h).reduced (2.0f);
     const float R = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f;
     const auto c = b.getCentre();
-    const float angle = startAngle + pos * (endAngle - startAngle);
     const float kr = R * 0.72f;
 
     // ---- scale ticks (engraved)
@@ -162,6 +159,37 @@ void ClipperLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int 
     g.setColour (juce::Colours::white.withAlpha (0.30f));
     g.fillEllipse (c.x - fr * 0.55f, c.y - fr * 0.62f, fr * 0.30f, fr * 0.13f);
 
+}
+
+void ClipperLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h,
+                                           float pos, float startAngle, float endAngle,
+                                           juce::Slider& s)
+{
+    const bool isKnee = (bool) s.getProperties().getWithDefault ("knee", false);
+    const int idx = isKnee ? 1 : 0;
+
+    // static body from cache (re-made only if the size or screen scale changes)
+    const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+    if (! knobCache[idx].isValid() || knobW[idx] != w || knobH[idx] != h || knobScale[idx] != scale)
+    {
+        knobW[idx] = w;  knobH[idx] = h;  knobScale[idx] = scale;
+        knobCache[idx] = juce::Image (juce::Image::ARGB,
+                                      juce::jmax (1, juce::roundToInt ((float) w * scale)),
+                                      juce::jmax (1, juce::roundToInt ((float) h * scale)), true);
+        juce::Graphics ig (knobCache[idx]);
+        ig.addTransform (juce::AffineTransform::scale (scale));
+        renderKnob (ig, w, h, isKnee);
+    }
+    g.drawImage (knobCache[idx], x, y, w, h, 0, 0, knobCache[idx].getWidth(), knobCache[idx].getHeight());
+
+    // live pointer
+    const auto b = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (2.0f);
+    const float R = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f;
+    const auto c = b.getCentre();
+    const float angle = startAngle + pos * (endAngle - startAngle);
+    const float kr = R * 0.72f;
+    const float fr = kr * 0.76f;
+
     // ---- white indicator with a little shadow and glow
     juce::Path bar;
     const float w1 = isKnee ? 3.6f : 5.4f;
@@ -174,6 +202,7 @@ void ClipperLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int 
     g.setColour (juce::Colour (0xfffcf8f0));
     g.fillPath (bar, xf);
 }
+
 
 //==============================================================================
 void MeterBar::setValue (int ch, float v)
@@ -259,40 +288,6 @@ void MeterBar::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-void BypassSwitch::paintButton (juce::Graphics& g, bool, bool)
-{
-    const auto b = getLocalBounds().toFloat();
-    const bool on = getToggleState();   // on = bypassed
-
-    const juce::Point<float> c (b.getCentreX(), 31.0f);
-
-    // base nut
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xfff2f4f6), c.x - 6.0f, c.y - 8.0f,
-                                             juce::Colour (0xff6c6f75), c.x + 8.0f, c.y + 10.0f, true));
-    g.fillEllipse (c.x - 12.0f, c.y - 12.0f, 24.0f, 24.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.6f));
-    g.drawEllipse (c.x - 12.0f, c.y - 12.0f, 24.0f, 24.0f, 1.0f);
-    g.setColour (juce::Colour (0xff202225));
-    g.fillEllipse (c.x - 6.0f, c.y - 6.0f, 12.0f, 12.0f);
-
-    // lever (down = bypassed)
-    const juce::Point<float> tip (c.x, c.y + (on ? 17.0f : -17.0f));
-    juce::Path lever;
-    lever.startNewSubPath (c);
-    lever.lineTo (tip);
-    const juce::PathStrokeType st (6.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
-    g.setColour (juce::Colours::black.withAlpha (0.35f));
-    g.strokePath (lever, st, juce::AffineTransform::translation (1.5f, 2.5f));
-    g.setColour (juce::Colour (0xff8d9198));
-    g.strokePath (lever, st);
-    g.setColour (juce::Colour (0xffeef0f3));
-    g.strokePath (lever, juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded),
-                  juce::AffineTransform::translation (-1.0f, -1.0f));
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xfffbfcfd), tip.x - 2.0f, tip.y - 3.0f,
-                                             juce::Colour (0xff80848b), tip.x + 4.0f, tip.y + 4.0f, true));
-    g.fillEllipse (tip.x - 5.0f, tip.y - 5.0f, 10.0f, 10.0f);
-}
-
 //==============================================================================
 ClipperEditor::ClipperEditor (ClipperProcessor& p)
     : AudioProcessorEditor (&p), processor (p)
@@ -308,12 +303,10 @@ ClipperEditor::ClipperEditor (ClipperProcessor& p)
     kneeKnob.setRotaryParameters (kKneeStart, kKneeEnd, true);
     kneeKnob.getProperties().set ("knee", true);
 
-    for (auto* k : { &gainKnob, &ceilKnob, &kneeKnob })
-        k->onValueChange = [this] { repaint(); };
-
-    addAndMakeVisible (bypassSwitch);
-    bypassAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
-        processor.apvts, "bypass", bypassSwitch);
+    gainKnob.onValueChange = [this] { repaint (juce::Rectangle<int> (110, 22).withCentre ({ (int) kGainCentre.x, 92 })); };
+    ceilKnob.onValueChange = [this] { repaint (juce::Rectangle<int> (110, 22).withCentre ({ (int) kCeilCentre.x, 92 })); };
+    kneeKnob.onValueChange = [this] { repaint (juce::Rectangle<int> (200, 70).withCentre ({ (int) kKneeCentre.x, 150 })); };
+    setOpaque (true);
 
     addAndMakeVisible (grMeter);
     addAndMakeVisible (outMeter);
@@ -366,7 +359,7 @@ static void engraved (juce::Graphics& g, const juce::String& text, juce::Rectang
     g.drawText (text, r, j, false);
 }
 
-void ClipperEditor::paint (juce::Graphics& g)
+void ClipperEditor::paintStatic (juce::Graphics& g)
 {
     const float W = (float) kW;
     const float H = (float) kH;
@@ -513,12 +506,6 @@ void ClipperEditor::paint (juce::Graphics& g)
         g.drawText ("Soft Clipper", juce::Rectangle<float> (360.0f, 68.0f, 220.0f, 20.0f), juce::Justification::centred, false);
     }
 
-    // ---- value readouts above the big knobs
-    g.setColour (ink);
-    g.setFont (juce::FontOptions (12.0f).withStyle ("Regular"));
-    label (g, juce::String (gainKnob.getValue(), 1) + " dB", { kGainCentre.x, 92.0f }, 90.0f, 16.0f);
-    label (g, juce::String (ceilKnob.getValue(), 1) + " dB", { kCeilCentre.x, 92.0f }, 90.0f, 16.0f);
-
     // ---- control names
     g.setFont (juce::FontOptions (15.0f).withStyle ("Regular"));
     label (g, "Gain",    { kGainCentre.x, 330.0f }, 120.0f, 20.0f);
@@ -526,22 +513,6 @@ void ClipperEditor::paint (juce::Graphics& g)
     label (g, "Knee",    { kKneeCentre.x, 330.0f }, 120.0f, 20.0f);
     label (g, "Gain Reduction", { (float) kGrBounds.getCentreX(), 345.0f }, 150.0f, 20.0f);
     label (g, "Output",         { (float) kOutBounds.getCentreX(), 345.0f }, 120.0f, 20.0f);
-    g.setFont (juce::FontOptions (13.0f).withStyle ("Regular"));
-    label (g, "Bypass", { (float) kBypassBounds.getCentreX(), 100.0f }, 70.0f, 16.0f);
-
-    // ---- knee positions
-    {
-        const int idx = juce::jlimit (0, 2, (int) std::round (kneeKnob.getValue()));
-        const char* names[3] = { "SOFT", "MID", "HARD" };
-        const float R = (float) kKneeKnob * 0.5f;
-        for (int k = 0; k < 3; ++k)
-        {
-            const float a = kKneeStart + (float) k * 0.5f * (kKneeEnd - kKneeStart);
-            g.setColour (ink.withAlpha (k == idx ? 1.0f : 0.55f));
-            g.setFont (juce::FontOptions (10.5f).withStyle (k == idx ? "Bold" : "Regular"));
-            label (g, names[k], polar (kKneeCentre, a, R * 1.36f), 44.0f, 13.0f);
-        }
-    }
 
     // ---- meter scales (kept clear of the wells)
     g.setColour (ink.withAlpha (0.9f));
@@ -582,6 +553,43 @@ void ClipperEditor::paint (juce::Graphics& g)
                 juce::Justification::centredRight, false);
 }
 
+void ClipperEditor::paint (juce::Graphics& g)
+{
+    const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+    if (! bgImage.isValid() || scale != bgScale)
+    {
+        bgScale = scale;
+        bgImage = juce::Image (juce::Image::ARGB,
+                               juce::roundToInt ((float) kW * scale),
+                               juce::roundToInt ((float) kH * scale), true);
+        juce::Graphics ig (bgImage);
+        ig.addTransform (juce::AffineTransform::scale (scale));
+        paintStatic (ig);
+    }
+    g.drawImage (bgImage, 0, 0, kW, kH, 0, 0, bgImage.getWidth(), bgImage.getHeight());
+
+    // ---- value readouts above the big knobs
+    g.setColour (ink);
+    g.setFont (juce::FontOptions (12.0f).withStyle ("Regular"));
+    label (g, juce::String (gainKnob.getValue(), 1) + " dB", { kGainCentre.x, 92.0f }, 90.0f, 16.0f);
+    label (g, juce::String (ceilKnob.getValue(), 1) + " dB", { kCeilCentre.x, 92.0f }, 90.0f, 16.0f);
+
+    // ---- knee positions
+    {
+        const int idx = juce::jlimit (0, 2, (int) std::round (kneeKnob.getValue()));
+        const char* names[3] = { "SOFT", "MID", "HARD" };
+        const float R = (float) kKneeKnob * 0.5f;
+        for (int k = 0; k < 3; ++k)
+        {
+            const float a = kKneeStart + (float) k * 0.5f * (kKneeEnd - kKneeStart);
+            g.setColour (ink.withAlpha (k == idx ? 1.0f : 0.55f));
+            g.setFont (juce::FontOptions (10.5f).withStyle (k == idx ? "Bold" : "Regular"));
+            label (g, names[k], polar (kKneeCentre, a, R * 1.36f), 44.0f, 13.0f);
+        }
+    }
+
+}
+
 void ClipperEditor::resized()
 {
     gainKnob.setBounds (juce::Rectangle<int> (0, 0, kBigKnob, kBigKnob).withCentre (kGainCentre.toInt()));
@@ -590,5 +598,4 @@ void ClipperEditor::resized()
 
     grMeter.setBounds (kGrBounds);
     outMeter.setBounds (kOutBounds);
-    bypassSwitch.setBounds (kBypassBounds);
 }

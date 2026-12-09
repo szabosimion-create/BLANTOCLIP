@@ -13,6 +13,13 @@ public:
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h,
                            float pos, float startAngle, float endAngle,
                            juce::Slider&) override;
+
+private:
+    // The knob body never changes, so it is drawn once and reused (only the pointer is live)
+    static void renderKnob (juce::Graphics&, int w, int h, bool isKnee);
+    juce::Image knobCache[2];
+    float knobScale[2] { 0.0f, 0.0f };
+    int knobW[2] { 0, 0 }, knobH[2] { 0, 0 };
 };
 
 // Segmented LED meter (1 or 2 bars). GainReduction fills from the top, Level from the bottom.
@@ -31,14 +38,6 @@ private:
     float value[2] { 0.0f, 0.0f };
 };
 
-// Toggle-switch style bypass control with its own red lamp
-class BypassSwitch : public juce::ToggleButton
-{
-public:
-    BypassSwitch() = default;
-    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
-};
-
 class ClipperEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -50,6 +49,7 @@ public:
 
 private:
     void timerCallback() override;
+    void paintStatic (juce::Graphics&);
     void setupKnob (juce::Slider&, std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>&,
                     const juce::String& paramId);
 
@@ -58,11 +58,11 @@ private:
     juce::Slider gainKnob, ceilKnob, kneeKnob;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> gainAtt, ceilAtt, kneeAtt;
 
-    BypassSwitch bypassSwitch;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAtt;
-
     MeterBar grMeter  { MeterBar::GainReduction, 1 };
     MeterBar outMeter { MeterBar::Level, 2 };
+
+    juce::Image bgImage;      // the whole static faceplate, drawn once
+    float bgScale = 0.0f;
 
     float grDisp = 0.0f, lDisp = -60.0f, rDisp = -60.0f;
 

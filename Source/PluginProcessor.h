@@ -63,7 +63,6 @@ private:
     std::atomic<float>* gainParam   = nullptr;
     std::atomic<float>* ceilParam   = nullptr;
     std::atomic<float>* kneeParam   = nullptr;
-    std::atomic<float>* bypassParam = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClipperProcessor)
 };

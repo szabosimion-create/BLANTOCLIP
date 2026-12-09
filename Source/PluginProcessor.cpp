@@ -10,7 +10,6 @@ ClipperProcessor::ClipperProcessor()
     gainParam   = apvts.getRawParameterValue ("gain");
     ceilParam   = apvts.getRawParameterValue ("ceiling");
     kneeParam   = apvts.getRawParameterValue ("knee");
-    bypassParam = apvts.getRawParameterValue ("bypass");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout ClipperProcessor::createLayout()
@@ -31,9 +30,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout ClipperProcessor::createLayo
     p.push_back (std::make_unique<AudioParameterChoice> (
         ParameterID { "knee", 1 }, "Knee",
         StringArray { "Soft", "Mid", "Hard" }, 1));
-
-    p.push_back (std::make_unique<AudioParameterBool> (
-        ParameterID { "bypass", 1 }, "Bypass", false));
 
     return { p.begin(), p.end() };
 }
@@ -64,11 +60,8 @@ void ClipperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     if (buffer.getNumChannels() < 2 || n == 0)
         return;
 
-    // Bypass keeps the same signal path (and latency) but with unity gain and a
-    // ceiling far above the signal, so switching is smooth and click-free.
-    const bool bypassed = bypassParam->load() > 0.5f;
-    gainSm.setTargetValue (bypassed ? 1.0f : juce::Decibels::decibelsToGain (gainParam->load()));
-    ceilSm.setTargetValue (bypassed ? 4.0f : juce::Decibels::decibelsToGain (ceilParam->load()));
+    gainSm.setTargetValue (juce::Decibels::decibelsToGain (gainParam->load()));
+    ceilSm.setTargetValue (juce::Decibels::decibelsToGain (ceilParam->load()));
 
     const int kneeIndex = juce::jlimit (0, 2, (int) std::round (kneeParam->load()));
     const float kneeFrac = kKneeFractions[kneeIndex];
@@ -108,7 +101,7 @@ void ClipperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     }
     const float postMax = juce::jmax (pl, pr);
     float gr = 0.0f;
-    if (! bypassed && preMax > 1.0e-6f && postMax > 1.0e-6f)
+    if (preMax > 1.0e-6f && postMax > 1.0e-6f)
         gr = juce::jmax (0.0f, 20.0f * std::log10 (preMax / postMax));
 
     meterGR.store (juce::jmax (meterGR.load (std::memory_order_relaxed), gr),  std::memory_order_relaxed);
