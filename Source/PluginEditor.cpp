@@ -1,8 +1,8 @@
 #include "PluginEditor.h"
 
-static const juce::Colour ink     { 0xffdfe5ea };
-static const juce::Colour inkSoft { 0xff9aa6b3 };
-static const juce::Colour teal    { 0xff1fb8a8 };
+static const juce::Colour ink     { 0xff111111 };
+static const juce::Colour inkSoft { 0xff555555 };
+static const juce::Colour teal    { 0xff7b4fd1 };   // purple accent
 
 // ---- layout (all in window coordinates) ---------------------------------------
 static constexpr int kW = 940, kH = 424, kFooterH = 28;
@@ -29,7 +29,7 @@ static void label (juce::Graphics& g, const juce::String& text, juce::Point<floa
     const auto r = juce::Rectangle<float> (w, h).withCentre (centre);
     {
         juce::Graphics::ScopedSaveState save (g);
-        g.setColour (juce::Colours::black.withAlpha (0.65f));
+        g.setColour (juce::Colours::white.withAlpha (0.85f));
         g.drawText (text, r.translated (0.0f, 1.0f), juce::Justification::centred, false);
     }
     g.drawText (text, r, juce::Justification::centred, false);
@@ -37,14 +37,14 @@ static void label (juce::Graphics& g, const juce::String& text, juce::Point<floa
 
 static void drawScrew (juce::Graphics& g, float cx, float cy)
 {
-    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    g.setColour (juce::Colour (0xff5b5170).withAlpha (0.25f));
     g.fillEllipse (cx - 6.0f, cy - 5.0f, 12.0f, 12.0f);
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff5a606a), cx - 3.0f, cy - 4.0f,
-                                             juce::Colour (0xff12151a), cx + 4.0f, cy + 5.0f, true));
+    g.setGradientFill (juce::ColourGradient (juce::Colours::white, cx - 3.0f, cy - 4.0f,
+                                             juce::Colour (0xffcfc8dc), cx + 4.0f, cy + 5.0f, true));
     g.fillEllipse (cx - 5.5f, cy - 5.5f, 11.0f, 11.0f);
-    g.setColour (juce::Colour (0xffb8c6d2).withAlpha (0.65f));
+    g.setColour (juce::Colour (0xff5b5170).withAlpha (0.6f));
     g.drawEllipse (cx - 5.5f, cy - 5.5f, 11.0f, 11.0f, 0.9f);
-    g.setColour (juce::Colour (0xffd5dee6).withAlpha (0.85f));
+    g.setColour (juce::Colour (0xff3a3650));
     g.drawLine (cx - 3.2f, cy - 1.6f, cx + 3.2f, cy + 1.6f, 1.5f);
 }
 
@@ -59,30 +59,26 @@ void ClipperLookAndFeel::renderKnob (juce::Graphics& g, int w, int h, bool isKne
     const auto c = b.getCentre();
     const float kr = R * 0.72f;
 
-    // ---- scale ticks (engraved)
+    // scale ticks
     const int numTicks = isKnee ? 3 : 41;
     for (int i = 0; i < numTicks; ++i)
     {
         const float a = startAngle + (float) i * (endAngle - startAngle) / (float) (numTicks - 1);
         const bool major = isKnee || (i % 5 == 0);
-        const juce::Line<float> ln (polar (c, a, R * (major ? 0.81f : 0.84f)), polar (c, a, R * 0.95f));
-        g.setColour (juce::Colours::black.withAlpha (0.60f));
-        g.drawLine (juce::Line<float> (ln.getStart() + juce::Point<float> (0.0f, 1.0f),
-                                       ln.getEnd()   + juce::Point<float> (0.0f, 1.0f)),
-                    major ? 2.0f : 1.1f);
-        g.setColour (ink.withAlpha (major ? 0.95f : 0.72f));
-        g.drawLine (ln, major ? 2.0f : 1.1f);
+        g.setColour (juce::Colour (0xff222222).withAlpha (major ? 0.9f : 0.55f));
+        g.drawLine (juce::Line<float> (polar (c, a, R * (major ? 0.81f : 0.84f)),
+                                       polar (c, a, R * 0.95f)), major ? 2.0f : 1.1f);
     }
 
-    // ---- ambient occlusion + drop shadow
+    // soft lavender shadow
     for (int i = 0; i < 9; ++i)
     {
         const float grow = (float) i * 2.2f;
-        g.setColour (juce::Colour (0xff000000).withAlpha (0.13f));
+        g.setColour (juce::Colour (0xff5b5170).withAlpha (0.06f));
         g.fillEllipse (c.x - kr - grow, c.y - kr - grow + 7.0f, (kr + grow) * 2.0f, (kr + grow) * 2.0f);
     }
 
-    // ---- fluted grip body
+    // fluted white body
     juce::Path body;
     const int steps = 480;
     for (int i = 0; i <= steps; ++i)
@@ -93,72 +89,37 @@ void ClipperLookAndFeel::renderKnob (juce::Graphics& g, int w, int h, bool isKne
         if (i == 0) body.startNewSubPath (p); else body.lineTo (p);
     }
     body.closeSubPath();
-
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff4e4e55), c.x - kr * 0.55f, c.y - kr * 0.75f,
-                                             juce::Colour (0xff040405), c.x + kr * 0.95f, c.y + kr * 1.05f, true));
+    g.setGradientFill (juce::ColourGradient (juce::Colours::white, c.x - kr * 0.55f, c.y - kr * 0.75f,
+                                             juce::Colour (0xffc9c2d6), c.x + kr * 0.95f, c.y + kr * 1.05f, true));
     g.fillPath (body);
+    g.setColour (juce::Colour (0xff5b5170).withAlpha (0.45f));
+    g.strokePath (body, juce::PathStrokeType (1.2f));
 
-    // warm bounce light from the plate along the lower edge
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffa8e6f2).withAlpha (0.0f),  c.x, c.y - kr * 0.2f,
-                                             juce::Colour (0xffa8e6f2).withAlpha (0.55f), c.x + kr * 0.55f, c.y + kr, false));
-    g.strokePath (body, juce::PathStrokeType (2.2f));
-    // crisp light edge on the upper left
-    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.65f), c.x - kr * 0.8f, c.y - kr * 0.9f,
-                                             juce::Colours::white.withAlpha (0.0f),  c.x, c.y - kr * 0.1f, false));
-    g.strokePath (body, juce::PathStrokeType (1.5f));
-
-    // ---- stepped shoulder ring
+    // shoulder ring
     const float sr = kr * 0.88f;
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff202024), c.x, c.y - sr,
-                                             juce::Colour (0xff060607), c.x, c.y + sr, false));
+    g.setGradientFill (juce::ColourGradient (juce::Colours::white, c.x, c.y - sr,
+                                             juce::Colour (0xffdcd6e6), c.x, c.y + sr, false));
     g.fillEllipse (c.x - sr, c.y - sr, sr * 2.0f, sr * 2.0f);
-    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.28f), c.x, c.y - sr,
-                                             juce::Colours::white.withAlpha (0.0f),  c.x, c.y + sr * 0.2f, false));
-    g.drawEllipse (c.x - sr, c.y - sr, sr * 2.0f, sr * 2.0f, 1.2f);
+    g.setColour (juce::Colour (0xff5b5170).withAlpha (0.35f));
+    g.drawEllipse (c.x - sr, c.y - sr, sr * 2.0f, sr * 2.0f, 1.0f);
 
-    // ---- brushed black face
+    // face with fine brushed rings
     const float fr = kr * 0.76f;
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xfffdfcff), c.x, c.y - fr,
+                                             juce::Colour (0xffebe7f3), c.x, c.y + fr, false));
+    g.fillEllipse (c.x - fr, c.y - fr, fr * 2.0f, fr * 2.0f);
+    for (int i = 1; i <= 10; ++i)
     {
-        juce::Path clip;
-        clip.addEllipse (c.x - fr, c.y - fr, fr * 2.0f, fr * 2.0f);
-        juce::Graphics::ScopedSaveState save (g);
-        g.reduceClipRegion (clip);
-
-        g.setColour (juce::Colour (0xff0b0b0d));
-        g.fillEllipse (c.x - fr, c.y - fr, fr * 2.0f, fr * 2.0f);
-
-        const int segs = 120;
-        const float stp = juce::MathConstants<float>::twoPi / (float) segs;
-        for (int i = 0; i < segs; ++i)
-        {
-            const float a0 = (float) i * stp;
-            const float a  = a0 + stp * 0.5f;
-            float v = 0.10f + 0.085f * std::cos (2.0f * (a - 0.75f)) + 0.03f * std::cos (4.0f * (a - 0.2f));
-            v = juce::jlimit (0.03f, 0.24f, v);
-            g.setColour (juce::Colour::fromFloatRGBA (v, v, v * 1.05f, 1.0f));
-            juce::Path wedge;
-            wedge.addPieSegment (c.x - fr, c.y - fr, fr * 2.0f, fr * 2.0f, a0, a0 + stp * 1.15f, 0.0f);
-            g.fillPath (wedge);
-        }
-
-        // glossy sheen across the upper half
-        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.26f), c.x - fr * 0.3f, c.y - fr * 0.95f,
-                                                 juce::Colours::white.withAlpha (0.0f),  c.x + fr * 0.2f, c.y + fr * 0.05f, false));
-        g.fillEllipse (c.x - fr * 0.92f, c.y - fr * 0.98f, fr * 1.84f, fr * 1.15f);
+        const float rr = fr * (float) i / 10.5f;
+        g.setColour (juce::Colour (0xff5b5170).withAlpha (0.05f));
+        g.drawEllipse (c.x - rr, c.y - rr, rr * 2.0f, rr * 2.0f, 0.8f);
     }
-    g.setColour (juce::Colours::black.withAlpha (0.8f));
-    g.drawEllipse (c.x - fr, c.y - fr, fr * 2.0f, fr * 2.0f, 1.4f);
 
-    // amber ring with a faint glow
-    g.setColour (juce::Colour (0xff25c9b8).withAlpha (0.18f));
+    // purple ring
+    g.setColour (juce::Colour (0xff7b4fd1).withAlpha (0.18f));
     g.drawEllipse (c.x - fr * 0.93f, c.y - fr * 0.93f, fr * 1.86f, fr * 1.86f, 5.0f);
-    g.setColour (juce::Colour (0xff3fe0cf).withAlpha (0.90f));
+    g.setColour (juce::Colour (0xff7b4fd1));
     g.drawEllipse (c.x - fr * 0.93f, c.y - fr * 0.93f, fr * 1.86f, fr * 1.86f, isKnee ? 1.1f : 1.5f);
-
-    // specular dot
-    g.setColour (juce::Colours::white.withAlpha (0.30f));
-    g.fillEllipse (c.x - fr * 0.55f, c.y - fr * 0.62f, fr * 0.30f, fr * 0.13f);
-
 }
 
 void ClipperLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h,
@@ -168,7 +129,6 @@ void ClipperLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int 
     const bool isKnee = (bool) s.getProperties().getWithDefault ("knee", false);
     const int idx = isKnee ? 1 : 0;
 
-    // static body from cache (re-made only if the size or screen scale changes)
     const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
     if (! knobCache[idx].isValid() || knobW[idx] != w || knobH[idx] != h || knobScale[idx] != scale)
     {
@@ -182,27 +142,22 @@ void ClipperLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int 
     }
     g.drawImage (knobCache[idx], x, y, w, h, 0, 0, knobCache[idx].getWidth(), knobCache[idx].getHeight());
 
-    // live pointer
+    // live dark pointer
     const auto b = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (2.0f);
     const float R = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f;
     const auto c = b.getCentre();
     const float angle = startAngle + pos * (endAngle - startAngle);
-    const float kr = R * 0.72f;
-    const float fr = kr * 0.76f;
+    const float fr = R * 0.72f * 0.76f;
 
-    // ---- white indicator with a little shadow and glow
     juce::Path bar;
     const float w1 = isKnee ? 3.6f : 5.4f;
     bar.addRoundedRectangle (-w1 * 0.5f, -fr * 0.90f, w1, fr * 0.34f, w1 * 0.45f);
     const auto xf = juce::AffineTransform::rotation (angle).translated (c.x, c.y);
-    g.setColour (juce::Colours::black.withAlpha (0.55f));
-    g.fillPath (bar, xf.translated (1.2f, 1.8f));
-    g.setColour (juce::Colours::white.withAlpha (0.20f));
-    g.strokePath (bar, juce::PathStrokeType (3.0f), xf);
-    g.setColour (juce::Colour (0xfffcf8f0));
+    g.setColour (juce::Colours::white.withAlpha (0.8f));
+    g.fillPath (bar, xf.translated (1.0f, 1.2f));
+    g.setColour (ink);
     g.fillPath (bar, xf);
 }
-
 
 //==============================================================================
 void MeterBar::setValue (int ch, float v)
@@ -353,7 +308,7 @@ static void engraved (juce::Graphics& g, const juce::String& text, juce::Rectang
 {
     {
         juce::Graphics::ScopedSaveState save (g);
-        g.setColour (juce::Colours::black.withAlpha (0.65f));
+        g.setColour (juce::Colours::white.withAlpha (0.85f));
         g.drawText (text, r.translated (0.0f, 1.0f), j, false);
     }
     g.drawText (text, r, j, false);
@@ -367,65 +322,52 @@ void ClipperEditor::paintStatic (juce::Graphics& g)
     const juce::Rectangle<float> plate ((float) kPlateX, (float) kPlateTop,
                                         W - 2.0f * (float) kPlateX, plateBottom - (float) kPlateTop);
 
-    g.fillAll (juce::Colour (0xff0b0d10));
+    g.fillAll (juce::Colour (0xfff5f2fa));
 
-    // ---- smoked graphite faceplate with a woven carbon texture
+    // ---- white satin faceplate with a fine lavender grain
     {
-        juce::ColourGradient grad (juce::Colour (0xff3e454e), 0.0f, plate.getY(),
-                                   juce::Colour (0xff14171b), 0.0f, plate.getBottom(), false);
-        grad.addColour (0.35, juce::Colour (0xff2d3339));
-        grad.addColour (0.75, juce::Colour (0xff1e2227));
+        juce::ColourGradient grad (juce::Colours::white, 0.0f, plate.getY(),
+                                   juce::Colour (0xffeee9f7), 0.0f, plate.getBottom(), false);
+        grad.addColour (0.5, juce::Colour (0xfffaf8fd));
         g.setGradientFill (grad);
         g.fillRect (plate);
 
-        // woven carbon texture
         {
-            juce::Graphics::ScopedSaveState save (g);
-            g.reduceClipRegion (plate.toNearestInt());
-            const int cell = 4;
-            for (int yy = (int) plate.getY(); yy < (int) plate.getBottom(); yy += cell)
-                for (int xx = (int) plate.getX(); xx < (int) plate.getRight(); xx += cell)
-                {
-                    const bool a = (((xx / cell) + (yy / cell)) & 1) == 0;
-                    g.setColour ((a ? juce::Colours::white : juce::Colours::black).withAlpha (a ? 0.030f : 0.10f));
-                    g.fillRect (xx, yy, cell, cell);
-                    g.setColour (juce::Colours::white.withAlpha (a ? 0.035f : 0.012f));
-                    g.fillRect (xx, yy, cell, 1);
-                }
+            juce::Random rnd (7);
+            for (int n = 0; n < 2600; ++n)
+            {
+                g.setColour (juce::Colour (0xff7b4fd1).withAlpha (0.022f));
+                g.fillRect (plate.getX() + rnd.nextFloat() * plate.getWidth(),
+                            plate.getY() + rnd.nextFloat() * plate.getHeight(), 1.0f, 1.0f);
+            }
         }
 
-        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.13f), plate.getX() + 240.0f, plate.getY() + 50.0f,
-                                                 juce::Colours::transparentWhite, plate.getX() + 240.0f + 480.0f, plate.getY() + 50.0f, true));
-        g.fillRect (plate);
-
-        // ---- signature detail: ripple rings radiating from every control, overlapping into an interference pattern
+        // ripple rings from each control
         {
             juce::Graphics::ScopedSaveState save (g);
             g.reduceClipRegion (plate.toNearestInt());
             const juce::Point<float> centres[3] = { kGainCentre, kKneeCentre, kCeilCentre };
             const float starts[3] = { 108.0f, 80.0f, 108.0f };
             for (int i = 0; i < 3; ++i)
-            {
                 for (float r = starts[i]; r < 470.0f; r += 9.0f)
                 {
                     const auto c = centres[i];
-                    g.setColour (juce::Colours::white.withAlpha (0.075f));
+                    g.setColour (juce::Colours::white.withAlpha (0.9f));
                     g.drawEllipse (c.x - r, c.y - r + 1.0f, r * 2.0f, r * 2.0f, 1.0f);
-                    g.setColour (juce::Colours::black.withAlpha (0.24f));
+                    g.setColour (juce::Colour (0xff7b4fd1).withAlpha (0.07f));
                     g.drawEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f, 1.0f);
                 }
-            }
         }
 
-        // edge vignette
-        g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.45f), plate.getX(), 0.0f,
-                                                 juce::Colours::black.withAlpha (0.0f),  plate.getX() + 170.0f, 0.0f, false));
+        // soft lavender edge vignette
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff7b4fd1).withAlpha (0.10f), plate.getX(), 0.0f,
+                                                 juce::Colour (0xff7b4fd1).withAlpha (0.0f), plate.getX() + 170.0f, 0.0f, false));
         g.fillRect (plate);
-        g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.45f), plate.getRight(), 0.0f,
-                                                 juce::Colours::black.withAlpha (0.0f),  plate.getRight() - 170.0f, 0.0f, false));
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff7b4fd1).withAlpha (0.10f), plate.getRight(), 0.0f,
+                                                 juce::Colour (0xff7b4fd1).withAlpha (0.0f), plate.getRight() - 170.0f, 0.0f, false));
         g.fillRect (plate);
 
-        // teal pinstripes along the top and bottom
+        // purple pinstripes
         {
             const float x1 = plate.getX() + (float) kEarW + 14.0f;
             const float x2 = plate.getRight() - (float) kEarW - 14.0f;
@@ -442,27 +384,23 @@ void ClipperEditor::paintStatic (juce::Graphics& g)
             }
         }
 
-        // recessed wells behind the meters
+        // light recessed wells behind the meters
         for (auto mb : { kGrBounds, kOutBounds })
         {
             const auto well = mb.toFloat().expanded (9.0f, 9.0f);
-            g.setColour (juce::Colours::white.withAlpha (0.11f));
+            g.setColour (juce::Colour (0xff7b4fd1).withAlpha (0.14f));
             g.fillRoundedRectangle (well.translated (0.0f, 1.5f), 9.0f);
-            g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.62f), 0.0f, well.getY(),
-                                                     juce::Colours::black.withAlpha (0.34f), 0.0f, well.getBottom(), false));
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffe6e0f2), 0.0f, well.getY(),
+                                                     juce::Colour (0xffd6cdea), 0.0f, well.getBottom(), false));
             g.fillRoundedRectangle (well, 9.0f);
-            g.setColour (juce::Colours::black.withAlpha (0.65f));
+            g.setColour (juce::Colour (0xffb9aed6));
             g.drawRoundedRectangle (well.reduced (0.5f), 9.0f, 1.2f);
         }
 
-        g.setColour (juce::Colours::white.withAlpha (0.22f));
+        g.setColour (juce::Colours::white);
         g.fillRect (plate.getX(), plate.getY(), plate.getWidth(), 1.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.70f));
+        g.setColour (juce::Colour (0xffb9aed6));
         g.fillRect (plate.getX(), plate.getBottom() - 1.0f, plate.getWidth(), 1.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.12f));
-        g.fillRect (plate.getX(), plate.getY(), 1.0f, plate.getHeight());
-        g.setColour (juce::Colours::black.withAlpha (0.55f));
-        g.fillRect (plate.getRight() - 1.0f, plate.getY(), 1.0f, plate.getHeight());
     }
 
     // ---- rack ears with slots
@@ -473,17 +411,17 @@ void ClipperEditor::paintStatic (juce::Graphics& g)
         {
             g.setColour (juce::Colours::black.withAlpha (0.40f));
             g.fillRect (x, plate.getY(), 1.0f, plate.getHeight());
-            g.setColour (juce::Colours::white.withAlpha (0.12f));
+            g.setColour (juce::Colours::black.withAlpha (0.10f));
             g.fillRect (x + 1.0f, plate.getY(), 1.0f, plate.getHeight());
         }
         for (float cx : { plate.getX() + (float) kEarW * 0.5f, plate.getRight() - (float) kEarW * 0.5f })
             for (float cy : { plate.getY() + 32.0f, plate.getBottom() - 32.0f })
             {
                 const juce::Rectangle<float> slot = juce::Rectangle<float> (26.0f, 13.0f).withCentre ({ cx, cy });
-                g.setColour (juce::Colours::white.withAlpha (0.12f));
+                g.setColour (juce::Colours::black.withAlpha (0.10f));
                 g.fillRoundedRectangle (slot.expanded (1.0f).translated (0.0f, 1.0f), 6.5f);
-                g.setGradientFill (juce::ColourGradient (juce::Colour (0xff020304), cx, slot.getY(),
-                                                         juce::Colour (0xff161a20), cx, slot.getBottom(), false));
+                g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a3650), cx, slot.getY(),
+                                                         juce::Colour (0xff6a6485), cx, slot.getBottom(), false));
                 g.fillRoundedRectangle (slot, 6.5f);
             }
     }
@@ -496,7 +434,7 @@ void ClipperEditor::paintStatic (juce::Graphics& g)
         juce::Graphics::ScopedSaveState save (g);
         g.addTransform (juce::AffineTransform::shear (-0.22f, 0.0f).translated (0.22f * 62.0f, 0.0f));
         g.setFont (juce::FontOptions (30.0f).withStyle ("Bold"));
-        g.setColour (juce::Colours::black.withAlpha (0.65f));
+        g.setColour (juce::Colours::white.withAlpha (0.85f));
         g.drawText ("BLANTO", juce::Rectangle<float> (360.0f, 37.0f, 220.0f, 34.0f), juce::Justification::centred, false);
         g.setColour (ink);
         g.drawText ("BLANTO", juce::Rectangle<float> (360.0f, 36.0f, 220.0f, 34.0f), juce::Justification::centred, false);
@@ -540,11 +478,11 @@ void ClipperEditor::paintStatic (juce::Graphics& g)
     }
 
     // ---- footer
-    g.setColour (juce::Colour (0xff0e0d0c));
+    g.setColour (juce::Colour (0xffebe5f4));
     g.fillRect (0.0f, plateBottom, W, (float) kFooterH);
     g.setColour (juce::Colours::white.withAlpha (0.06f));
     g.fillRect (0.0f, plateBottom, W, 1.0f);
-    g.setColour (juce::Colour (0xff8a9099));
+    g.setColour (juce::Colour (0xff111111));
     g.setFont (juce::FontOptions (9.5f).withStyle ("Bold"));
     g.drawText ("BLANTO AUDIO   |   v1.0", juce::Rectangle<float> (20.0f, plateBottom, 300.0f, (float) kFooterH),
                 juce::Justification::centredLeft, false);
