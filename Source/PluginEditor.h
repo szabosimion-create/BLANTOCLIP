@@ -65,8 +65,6 @@ private:
     MeterBar outMeter { MeterBar::Level, 2 };
 
     float grDisp = 0.0f, lDisp = -60.0f, rDisp = -60.0f;
-    int clipHold = 0;
-    bool clipLit = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClipperEditor)
 };
