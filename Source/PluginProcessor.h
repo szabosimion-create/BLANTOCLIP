@@ -8,12 +8,22 @@ inline constexpr float kKneeFractions[3] = { 0.20f, 0.50f, 0.85f };
 // Clean below the knee, smooth round-off above it, never exceeds the ceiling.
 inline float clipSample (float x, float ceiling, float kneeFrac) noexcept
 {
+    // Linear up to the knee, then a smooth shoulder that lands EXACTLY on the ceiling.
+    // Anything at or above the ceiling is held at the ceiling, so the output never exceeds it.
     const float knee = kneeFrac * ceiling;
     const float a = std::abs (x);
     if (a <= knee)
         return x;
-    const float range = ceiling - knee;
-    const float y = knee + range * std::tanh ((a - knee) / range);
+
+    const float y = [&]
+    {
+        if (a >= ceiling)
+            return ceiling;
+        const float t = (a - knee) / (ceiling - knee);   // 0..1 across the shoulder
+        const float g = t + t * t - t * t * t;           // slope 1 at the knee, slope 0 at the ceiling
+        return knee + (ceiling - knee) * g;
+    }();
+
     return x < 0.0f ? -y : y;
 }
 
